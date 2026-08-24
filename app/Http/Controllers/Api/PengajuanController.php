@@ -649,7 +649,8 @@ class PengajuanController extends Controller
     {
         $request->validate([
             'user_id'         => 'required|integer|exists:users,id',
-            'tahun_akademik'  => 'nullable|string',
+            'tahun_akademik'  => 'nullable|array',
+            'tahun_akademik.*'=> 'string',
             'status'          => 'nullable|string',
         ]);
 
@@ -661,8 +662,14 @@ class PengajuanController extends Controller
             ->where('user_id', $userId)
             ->with(['items.barang']);
 
-        if ($tahunFilter && $tahunFilter !== 'all') {
-            $query->where('tahun_akademik', $tahunFilter);
+        if ($tahunFilter) {
+            if (is_array($tahunFilter)) {
+                if (!in_array('all', $tahunFilter)) {
+                    $query->whereIn('tahun_akademik', $tahunFilter);
+                }
+            } else if ($tahunFilter !== 'all') {
+                $query->where('tahun_akademik', $tahunFilter);
+            }
         }
 
         if ($statusFilter && $statusFilter !== 'all') {
@@ -722,11 +729,13 @@ class PengajuanController extends Controller
                 if (!isset($komposisiMap[$namaBarang])) {
                     $komposisiMap[$namaBarang] = [
                         'nama_barang' => $namaBarang,
-                        'jumlah_disetujui' => 0,
+                        'qty_diajukan' => 0,
+                        'qty_disetujui' => 0,
                         'nilai_disetujui' => 0,
                     ];
                 }
-                $komposisiMap[$namaBarang]['jumlah_disetujui'] += $qtyDisetujui;
+                $komposisiMap[$namaBarang]['qty_diajukan'] += $qtyDiajukan;
+                $komposisiMap[$namaBarang]['qty_disetujui'] += $qtyDisetujui;
                 $komposisiMap[$namaBarang]['nilai_disetujui'] += $nilaiDisetujui;
             }
 
@@ -749,7 +758,6 @@ class PengajuanController extends Controller
         usort($komposisiData, function ($a, $b) {
             return $b['nilai_disetujui'] <=> $a['nilai_disetujui'];
         });
-        $komposisiData = array_slice($komposisiData, 0, 8);
 
         $tahunList = array_keys($trenMap);
         sort($tahunList);

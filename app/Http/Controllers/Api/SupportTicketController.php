@@ -375,6 +375,29 @@ class SupportTicketController extends Controller
     }
 
     /**
+     * POST /api/admin/support-tickets/mark-all-read
+     * Mark all support notifications for current user as read (Admin/Superadmin only)
+     */
+    public function markAllRead(Request $request)
+    {
+        $user = Auth::user();
+
+        if (! $user->isAdmin() && ! $user->isSuperAdmin()) {
+            return response()->json(['success' => false, 'message' => 'Unauthorized'], 403);
+        }
+
+        Notification::where('user_id', $user->id)
+            ->where('is_read', false)
+            ->whereNotNull('ticket_id')
+            ->update(['is_read' => true]);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Semua pesan berhasil ditandai sebagai dibaca.',
+        ]);
+    }
+
+    /**
      * DELETE /api/support-tickets/{id}
      * Delete ticket
      */

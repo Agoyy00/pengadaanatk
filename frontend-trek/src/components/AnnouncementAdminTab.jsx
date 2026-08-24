@@ -2,7 +2,7 @@ import React, { useState, useEffect } from "react";
 import Swal from "sweetalert2";
 import "../css/Pengumuman.css";
 
-const API_BASE = import.meta.env.VITE_API_BASE || "http://127.0.0.1:8000/api";
+const API_BASE = import.meta.env.VITE_API_BASE || "http://localhost:8000/api";
 
 export default function AnnouncementAdminTab({ subTab = "active" }) {
   const token = localStorage.getItem("token");
@@ -32,6 +32,8 @@ export default function AnnouncementAdminTab({ subTab = "active" }) {
   const [showReceiptModal, setShowReceiptModal] = useState(false);
   const [receiptData, setReceiptData] = useState(null);
   const [loadingReceipt, setLoadingReceipt] = useState(false);
+  const [receiptError, setReceiptError] = useState("");
+  const [receiptAnnouncementId, setReceiptAnnouncementId] = useState(null);
 
   const fetchAnnouncements = async () => {
     setLoading(true);
@@ -225,6 +227,8 @@ export default function AnnouncementAdminTab({ subTab = "active" }) {
     setLoadingReceipt(true);
     setShowReceiptModal(true);
     setReceiptData(null);
+    setReceiptError("");
+    setReceiptAnnouncementId(id);
     try {
       const res = await fetch(`${API_BASE}/announcements/${id}/read-receipts`, {
         headers: {
@@ -234,10 +238,13 @@ export default function AnnouncementAdminTab({ subTab = "active" }) {
       });
       const data = await res.json();
       if (data.success) {
-        setReceiptData(data.data);
+        setReceiptData(data);
+      } else {
+        setReceiptError(data.message || "Gagal memuat data statistik.");
       }
     } catch (err) {
       console.error("Gagal load read receipts:", err);
+      setReceiptError("Terjadi kesalahan jaringan. Periksa koneksi Anda.");
     } finally {
       setLoadingReceipt(false);
     }
@@ -379,7 +386,7 @@ export default function AnnouncementAdminTab({ subTab = "active" }) {
             const isImportant = item.priority === "IMPORTANT";
             const isPublished = item.status === "PUBLISHED";
             const isDraft = item.status === "DRAFT";
-            const readPercentage = item.read_percentage || 0;
+            const readPercentage = item.read_percentage || (totalUsers > 0 ? Math.round(((item.reads_count || 0) / totalUsers) * 100) : 0);
 
             return (
               <div
@@ -850,6 +857,26 @@ export default function AnnouncementAdminTab({ subTab = "active" }) {
                 <div style={{ padding: "30px 0", textAlign: "center", color: "#6b7280" }}>
                   Memuat data pembaca...
                 </div>
+              ) : receiptError ? (
+                <div style={{ padding: "30px 0", textAlign: "center", color: "#6b7280" }}>
+                  <p style={{ margin: "0 0 12px 0" }}>{receiptError}</p>
+                  <button
+                    type="button"
+                    onClick={() => handleOpenReceipts(receiptAnnouncementId)}
+                    style={{
+                      padding: "8px 16px",
+                      borderRadius: 8,
+                      border: "1px solid #d1d5db",
+                      background: "#ffffff",
+                      color: "#374151",
+                      fontSize: "13px",
+                      fontWeight: 600,
+                      cursor: "pointer",
+                    }}
+                  >
+                    Coba Lagi
+                  </button>
+                </div>
               ) : receiptData ? (
                 <div>
                   <div
@@ -861,53 +888,89 @@ export default function AnnouncementAdminTab({ subTab = "active" }) {
                       marginBottom: 16,
                       display: "flex",
                       justifyContent: "space-between",
+                      flexWrap: "wrap",
+                      gap: 8,
                     }}
                   >
                     <div>
-                      <span style={{ fontSize: 13, color: "#166534" }}>Sudah Membaca:</span>{" "}
-                      <strong>{receiptData.read_count} user</strong>
+                      <span style={{ fontSize: 13, color: "#166534" }}>Sudah Dibaca:</span>{" "}
+                      <strong>{receiptData.total_read} user</strong>
                     </div>
                     <div>
-                      <span style={{ fontSize: 13, color: "#991b1b" }}>Belum Membaca:</span>{" "}
-                      <strong>{receiptData.unread_count} user</strong>
+                      <span style={{ fontSize: 13, color: "#991b1b" }}>Belum Dibaca:</span>{" "}
+                      <strong>{receiptData.total_unread} user</strong>
+                    </div>
+                    <div>
+                      <span style={{ fontSize: 13, color: "#1e3a8a" }}>Total Target:</span>{" "}
+                      <strong>{receiptData.total_target} user</strong>
+                    </div>
+                    <div>
+                      <span style={{ fontSize: 13, color: "#1e3a8a" }}>Persentase:</span>{" "}
+                      <strong>{receiptData.read_percentage}%</strong>
                     </div>
                   </div>
 
-                  <h4 style={{ margin: "0 0 8px 0", fontSize: 14 }}>
-                    Daftar Pengguna yang Sudah Membaca:
+                  <h4 style={{ margin: "0 0 8px 0", fontSize: 14, color: "#1f2937" }}>
+                    Daftar Pengguna yang Sudah Membaca ({receiptData.readers?.length || 0}):
                   </h4>
-                  <div style={{ maxHeight: 220, overflowY: "auto", border: "1px solid #e2e8f0", borderRadius: 8 }}>
-                    <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
-                      <thead>
-                        <tr style={{ background: "#f8fafc", borderBottom: "1px solid #e2e8f0" }}>
-                          <th style={{ padding: "8px 12px", textAlign: "left" }}>Nama Pengguna</th>
-                          <th style={{ padding: "8px 12px", textAlign: "left" }}>Email</th>
-                          <th style={{ padding: "8px 12px", textAlign: "right" }}>Waktu Baca</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {receiptData.readers && receiptData.readers.length > 0 ? (
-                          receiptData.readers.map((r, i) => (
+                  <div style={{ maxHeight: 220, overflowY: "auto", border: "1px solid #e5e7eb", borderRadius: 8, marginBottom: 16 }}>
+                    {receiptData.readers && receiptData.readers.length > 0 ? (
+                      <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+                        <thead>
+                          <tr style={{ background: "#f8fafc", textAlign: "left", color: "#475569", borderBottom: "1px solid #e5e7eb" }}>
+                            <th style={{ padding: "8px 12px" }}>Nama Pengguna</th>
+                            <th style={{ padding: "8px 12px" }}>Email</th>
+                            <th style={{ padding: "8px 12px", textAlign: "right" }}>Waktu Baca</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {receiptData.readers.map((r, i) => (
                             <tr key={i} style={{ borderBottom: "1px solid #f1f5f9" }}>
-                              <td style={{ padding: "8px 12px", fontWeight: 600 }}>{r.user_name}</td>
-                              <td style={{ padding: "8px 12px", color: "#64748b" }}>{r.user_email}</td>
-                              <td style={{ padding: "8px 12px", textAlign: "right", color: "#64748b" }}>
+                              <td style={{ padding: "8px 12px", fontWeight: 600, color: "#1f2937" }}>{r.user?.name}</td>
+                              <td style={{ padding: "8px 12px", color: "#6b7280" }}>{r.user?.email}</td>
+                              <td style={{ padding: "8px 12px", textAlign: "right", color: "#6b7280" }}>
                                 {formatDate(r.read_at)}
                               </td>
                             </tr>
-                          ))
-                        ) : (
-                          <tr>
-                            <td colSpan={3} style={{ padding: "20px 0", textAlign: "center", color: "#9ca3af" }}>
-                              Belum ada user yang membaca pengumuman ini.
-                            </td>
-                          </tr>
-                        )}
-                      </tbody>
-                    </table>
+                          ))}
+                        </tbody>
+                      </table>
+                    ) : (
+                      <p style={{ padding: "12px", color: "#6b7280", fontStyle: "italic", margin: 0, fontSize: "12px", textAlign: "center" }}>
+                        Belum ada user yang membaca pengumuman ini.
+                      </p>
+                    )}
                   </div>
+
+                  {receiptData.unread_users?.length > 0 && (
+                    <>
+                      <h4 style={{ fontSize: "13px", fontWeight: "700", color: "#1f2937", margin: "0 0 8px 0" }}>
+                        Belum Membaca ({receiptData.unread_users.length}):
+                      </h4>
+                      <div style={{ maxHeight: 150, overflowY: "auto", border: "1px solid #e5e7eb", borderRadius: 8 }}>
+                        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
+                          <thead>
+                            <tr style={{ background: "#f8fafc", textAlign: "left", color: "#475569", borderBottom: "1px solid #e5e7eb" }}>
+                              <th style={{ padding: "8px 12px" }}>Nama Pengguna</th>
+                              <th style={{ padding: "8px 12px" }}>Email</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {receiptData.unread_users.map((u, i) => (
+                              <tr key={u.id || i} style={{ borderBottom: "1px solid #f1f5f9" }}>
+                                <td style={{ padding: "8px 12px", fontWeight: 600, color: "#1f2937" }}>{u.name}</td>
+                                <td style={{ padding: "8px 12px", color: "#6b7280" }}>{u.email}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </>
+                  )}
                 </div>
-              ) : null}
+              ) : (
+                <p style={{ color: "#6b7280", textAlign: "center" }}>Tidak ada data statistik untuk pengumuman ini.</p>
+              )}
             </div>
 
             {/* Footer */}

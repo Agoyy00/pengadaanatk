@@ -191,6 +191,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/support-tickets', [SupportTicketController::class, 'index']);
     Route::post('/support-tickets', [SupportTicketController::class, 'store']);
     Route::patch('/support-tickets/{id}/mark-read', [SupportTicketController::class, 'markTicketAsRead']);
+    Route::post('/admin/support-tickets/mark-all-read', [SupportTicketController::class, 'markAllRead']);
     Route::get('/support-tickets/{id}', [SupportTicketController::class, 'show']);
     Route::patch('/support-tickets/{id}/status', [SupportTicketController::class, 'updateStatus']);
     Route::post('/support-tickets/{id}/reply', [SupportTicketController::class, 'reply']);

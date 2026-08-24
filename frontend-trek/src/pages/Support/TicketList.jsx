@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import Swal from "sweetalert2";
+import useSupportUnread from "../../hooks/useSupportUnread";
 
 const API_BASE = import.meta.env.VITE_API_BASE;
 const token = localStorage.getItem("token");
@@ -28,6 +29,7 @@ export default function TicketList({ showCreateButton = true }) {
   const userRole = String(currentUser?.role || "").toLowerCase();
   const isAdmin = userRole === "admin" || userRole === "superadmin";
   const activeRoleHeader = userRole || "user";
+  const { supportUnreadCount } = useSupportUnread(userRole);
 
   const markSupportNotificationsAsRead = async () => {
     try {
@@ -40,6 +42,59 @@ export default function TicketList({ showCreateButton = true }) {
       });
     } catch (err) {
       console.error("Gagal menandai notifikasi sebagai dibaca:", err);
+    }
+  };
+
+  const markAllTicketsAsRead = async () => {
+    const result = await Swal.fire({
+      title: "Tandai Semua Pesan sebagai Dibaca?",
+      text: "Semua notifikasi pesan yang belum dibaca akan ditandai sebagai dibaca.",
+      icon: "question",
+      showCancelButton: true,
+      confirmButtonColor: "#f59e0b",
+      cancelButtonColor: "#64748b",
+      confirmButtonText: "Ya, Tandai Semua",
+      cancelButtonText: "Batal",
+    });
+
+    if (!result.isConfirmed) return;
+
+    try {
+      const res = await fetch(`${API_BASE}/admin/support-tickets/mark-all-read`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          Accept: "application/json",
+          "X-Active-Role": activeRoleHeader,
+        },
+      });
+
+      const data = await res.json();
+
+      if (!res.ok || data.success === false) {
+        throw new Error(data.message || "Gagal menandai semua pesan sebagai dibaca.");
+      }
+
+      setTickets((prev) =>
+        prev.map((t) => ({ ...t, unread_count: 0 }))
+      );
+
+      window.dispatchEvent(new CustomEvent("support-unread-refresh"));
+      window.dispatchEvent(new CustomEvent("support-unread-update", { detail: { count: 0 } }));
+
+      Swal.fire({
+        icon: "success",
+        title: "Berhasil",
+        text: "Semua pesan berhasil ditandai sebagai dibaca.",
+        timer: 1500,
+        showConfirmButton: false,
+      });
+    } catch (err) {
+      Swal.fire({
+        icon: "error",
+        title: "Gagal",
+        text: err.message || "Terjadi kesalahan saat menandai pesan.",
+      });
     }
   };
 
@@ -234,7 +289,7 @@ export default function TicketList({ showCreateButton = true }) {
         </div>
       ) : (
         <div>
-          <div style={{ display: "flex", gap: 12, marginBottom: 16, flexWrap: "wrap" }}>
+          <div style={{ display: "flex", gap: 12, marginBottom: 16, flexWrap: "wrap", alignItems: "center" }}>
             <select
               value={filterStatus}
               onChange={(e) => setFilterStatus(e.target.value)}
@@ -269,6 +324,28 @@ export default function TicketList({ showCreateButton = true }) {
               <option value="medium">Medium</option>
               <option value="high">High</option>
             </select>
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={markAllTicketsAsRead}
+                disabled={supportUnreadCount === 0}
+                style={{
+                  padding: "8px 14px",
+                  borderRadius: 8,
+                  border: "1.5px solid #f59e0b",
+                  background: supportUnreadCount > 0 ? "#fffbeb" : "#f8fafc",
+                  color: supportUnreadCount > 0 ? "#b45309" : "#94a3b8",
+                  fontSize: 13,
+                  fontWeight: 600,
+                  cursor: supportUnreadCount > 0 ? "pointer" : "not-allowed",
+                  opacity: supportUnreadCount > 0 ? 1 : 0.6,
+                  transition: "all 0.2s ease",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                Tandai Baca Semua Pesan
+              </button>
+            )}
           </div>
 
           <div style={{ background: "#fff", borderRadius: 12, border: "1px solid #e2e8f0", overflow: "hidden" }}>

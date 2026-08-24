@@ -63,8 +63,23 @@ class AnnouncementController extends Controller
 
         $announcements = $query->get();
 
-        // Hitung total user aktif untuk rasio keterbacaan
         $totalUsers = User::count();
+
+        $announcements->each(function ($ann) use ($totalUsers) {
+            $readerIds = AnnouncementRead::where('announcement_id', $ann->id)->pluck('user_id')->toArray();
+            $targetQuery = User::query();
+            if ($ann->target_type === 'ROLE' && !empty($ann->target_value)) {
+                $roleNames = (array)$ann->target_value;
+                $targetQuery->whereHas('role', function ($q) use ($roleNames) {
+                    $q->whereIn('name', $roleNames);
+                });
+            } elseif ($ann->target_type === 'SPECIFIC_USERS' && !empty($ann->target_value)) {
+                $targetQuery->whereIn('id', (array)$ann->target_value);
+            }
+            $totalTarget = $targetQuery->count();
+            $ann->total_target = $totalTarget;
+            $ann->read_percentage = $totalTarget > 0 ? round(($ann->reads_count / $totalTarget) * 100) : 0;
+        });
 
         return response()->json([
             'success'     => true,
@@ -262,13 +277,20 @@ class AnnouncementController extends Controller
 
         $unreadUsers = $targetQuery->select('id', 'name', 'email', 'unit', 'role_id')->get();
 
+        $totalRead = $readers->count();
+        $totalUnread = $unreadUsers->count();
+        $totalTarget = $totalRead + $totalUnread;
+        $readPercentage = $totalTarget > 0 ? round(($totalRead / $totalTarget) * 100) : 0;
+
         return response()->json([
-            'success'      => true,
-            'announcement' => $announcement,
-            'total_read'   => $readers->count(),
-            'total_unread' => $unreadUsers->count(),
-            'readers'      => $readers,
-            'unread_users' => $unreadUsers,
+            'success'        => true,
+            'announcement'   => $announcement,
+            'total_read'     => $totalRead,
+            'total_unread'   => $totalUnread,
+            'total_target'   => $totalTarget,
+            'read_percentage' => $readPercentage,
+            'readers'        => $readers,
+            'unread_users'   => $unreadUsers,
         ]);
     }
 

@@ -22,6 +22,8 @@ import {
   Cell,
   AreaChart,
   Area,
+  LineChart,
+  Line,
 } from "recharts";
 
 
@@ -35,6 +37,31 @@ const PIE_COLORS = [
 
 import SidebarLogo from "../../components/SidebarLogo";
 import useSupportUnread from "../../hooks/useSupportUnread";
+import axios from "axios";
+import qs from "qs";
+
+class ErrorBoundary extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false };
+  }
+  static getDerivedStateFromError(error) {
+    return { hasError: true };
+  }
+  componentDidCatch(error, errorInfo) {
+    console.error("ErrorBoundary caught an error:", error, errorInfo);
+  }
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div style={{ padding: "20px", color: "#dc2626", background: "#fee2e2", borderRadius: "8px", margin: "20px" }}>
+          <strong>Oops! Terjadi kesalahan pada antarmuka.</strong> Silakan muat ulang halaman.
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
 
 export default function Riwayat() {
   const navigate = useNavigate();
@@ -54,6 +81,78 @@ export default function Riwayat() {
   const [chartLoading, setChartLoading] = useState(true);
   const [tahunFilter, setTahunFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
+  const [selectedYears, setSelectedYears] = useState([]);
+  const [showArchiveYears, setShowArchiveYears] = useState(false);
+  const [komposisiFilter, setKomposisiFilter] = useState("all");
+
+  const getCurrentAcademicYear = () => {
+    const now = new Date();
+    const year = now.getFullYear();
+    const month = now.getMonth();
+    return month >= 7 ? `${year}/${year + 1}` : `${year - 1}/${year}`;
+  };
+
+  const currentAcademicYear = getCurrentAcademicYear();
+  const currentYearStart = parseInt(currentAcademicYear.split("/")[0]);
+
+  const recentAcademicYears = useMemo(() => {
+    const years = [];
+    for (let i = 0; i < 5; i++) {
+      const start = currentYearStart - i;
+      years.push(`${start}/${start + 1}`);
+    }
+    return years;
+  }, [currentYearStart]);
+
+  const archiveAcademicYears = useMemo(() => {
+    const years = [];
+    for (let i = 5; i < 10; i++) {
+      const start = currentYearStart - i;
+      years.push(`${start}/${start + 1}`);
+    }
+    return years;
+  }, [currentYearStart]);
+
+  const effectiveSelectedYears = useMemo(() => {
+    if (selectedYears.length === 0) return [...recentAcademicYears];
+    return selectedYears;
+  }, [selectedYears, recentAcademicYears]);
+
+  const isComparisonMode = effectiveSelectedYears.length > 1;
+
+  const toggleYear = (year) => {
+    setSelectedYears((prev) => {
+      if (prev.includes(year)) {
+        return prev.filter((y) => y !== year);
+      }
+      return [...prev, year];
+    });
+  };
+
+  const availableStatus = useMemo(() => {
+    const statusSet = new Set();
+    data.forEach((r) => {
+      if (r.status) statusSet.add(r.status);
+    });
+    return Array.from(statusSet).sort();
+  }, [data]);
+
+  const filteredKomposisiData = useMemo(() => {
+    if (!chartData?.komposisi_barang?.length) return [];
+    const enriched = chartData.komposisi_barang.map((item) => ({
+      ...item,
+      total: (item.qty_diajukan || 0) + (item.qty_disetujui || 0),
+    }));
+    const sorted = [...enriched].sort((a, b) => {
+      const getVal = (item) => {
+        if (komposisiFilter === "diajukan") return item.qty_diajukan || 0;
+        if (komposisiFilter === "disetujui") return item.qty_disetujui || 0;
+        return item.total || 0;
+      };
+      return getVal(b) - getVal(a);
+    });
+    return sorted.slice(0, 8);
+  }, [chartData, komposisiFilter]);
 
   // Modal Detail Barang State
   const [detailPengajuan, setDetailPengajuan] = useState(null);
@@ -249,14 +348,26 @@ export default function Riwayat() {
     if (!userId) return;
     try {
       setChartLoading(true);
-      const params = new URLSearchParams({ user_id: userId });
-      if (tahunFilter && tahunFilter !== 'all') params.append('tahun_akademik', tahunFilter);
-      if (statusFilter && statusFilter !== 'all') params.append('status', statusFilter);
+      const paramsObj = { user_id: userId };
+      if (selectedYears.length > 0) {
+        paramsObj.tahun_akademik = selectedYears;
+      } else {
+        paramsObj.tahun_akademik = recentAcademicYears;
+      }
+      if (statusFilter && statusFilter !== 'all') {
+        paramsObj.status = statusFilter;
+      }
 
-      const res = await fetch(`${API_BASE}/pengajuan/user-statistik?${params}`, {
-        headers: { Authorization: `Bearer ${token}` },
+      const res = await axios.get(`${API_BASE}/pengajuan/user-statistik`, {
+        headers: {
+          Authorization: `Bearer ${token}`,
+          Accept: "application/json",
+        },
+        params: paramsObj,
+        paramsSerializer: (params) => qs.stringify(params, { arrayFormat: 'brackets' })
       });
-      const json = await res.json();
+      
+      const json = res.data;
       if (json.success) {
         setChartData(json);
       }
@@ -273,22 +384,19 @@ export default function Riwayat() {
       setLoading(true);
       setChartLoading(true);
       try {
-        const params = new URLSearchParams({ user_id: userId });
-        if (tahunFilter && tahunFilter !== 'all') params.append('tahun_akademik', tahunFilter);
-        if (statusFilter && statusFilter !== 'all') params.append('status', statusFilter);
+        const headers = {
+          Authorization: `Bearer ${token}`,
+          Accept: "application/json",
+        };
 
-        const headers = { Authorization: `Bearer ${token}` };
-
-        const [resRiwayat, resMaster, resChart] = await Promise.all([
+        const [resRiwayat, resMaster] = await Promise.all([
           fetch(`${API_BASE}/pengajuan?user_id=${userId}`, { headers }),
           fetch(`${API_BASE}/barang`, { headers }),
-          fetch(`${API_BASE}/pengajuan/user-statistik?${params}`, { headers }),
         ]);
 
-        const [jsonRiwayat, jsonMaster, jsonChart] = await Promise.all([
+        const [jsonRiwayat, jsonMaster] = await Promise.all([
           resRiwayat.json(),
           resMaster.json(),
-          resChart.json(),
         ]);
 
         setData(Array.isArray(jsonRiwayat) ? jsonRiwayat : []);
@@ -299,6 +407,22 @@ export default function Riwayat() {
           setMasterBarang(jsonMaster.data);
         }
 
+        const paramsObj = { user_id: userId };
+        if (selectedYears.length > 0) {
+          paramsObj.tahun_akademik = selectedYears;
+        } else {
+          paramsObj.tahun_akademik = recentAcademicYears;
+        }
+        if (statusFilter && statusFilter !== 'all') {
+          paramsObj.status = statusFilter;
+        }
+
+        const resChart = await axios.get(`${API_BASE}/pengajuan/user-statistik`, { 
+          headers,
+          params: paramsObj,
+          paramsSerializer: (params) => qs.stringify(params, { arrayFormat: 'brackets' })
+        });
+        const jsonChart = resChart.data;
         if (jsonChart?.success) {
           setChartData(jsonChart);
         }
@@ -311,7 +435,7 @@ export default function Riwayat() {
     }
 
     loadAllRiwayatData();
-  }, [userId, tahunFilter, statusFilter]);
+  }, [userId, selectedYears, statusFilter, recentAcademicYears]);
 
   const renderStatus = (status) => {
     if (status === "diajukan") {
@@ -638,7 +762,21 @@ export default function Riwayat() {
    
   const [isSidebarOpen, setIsSidebarOpen] = useState(window.innerWidth > 768);
 
+  const handleOpenSerahTerima = (p) => {
+    try {
+      if (!p || !p.items) {
+        Swal.fire("Error", "Data pengajuan tidak valid atau barang kosong.", "error");
+        return;
+      }
+      setPengambilanPengajuan(p);
+    } catch (error) {
+      console.error(error);
+      Swal.fire("Error", "Terjadi kesalahan sistem saat membuka modal.", "error");
+    }
+  };
+
   return (
+    <ErrorBoundary>
     <div className="layout">
       <DesktopSidebarToggle isSidebarOpen={isSidebarOpen} setIsSidebarOpen={setIsSidebarOpen} />
       {/* SIDEBAR */}
@@ -782,45 +920,8 @@ export default function Riwayat() {
                                         const isProcessed = ["diverifikasi_admin", "disetujui", "ditolak_admin"].includes(p.status);
 
                                         return (
-                                          <li key={item.id} style={{ marginBottom: "8px" }}>
-                                            <span className="barang-name">{namaBarang}</span>
-
-                                            {isProcessed && disetujui != null ? (
-                                              <div className="revisi-history-box">
-                                                <div className="revisi-history-row" style={{ marginTop: "6px" }}>
-                                                  <span className="revisi-label">Diajukan Awal:</span>
-                                                  <span className={`revisi-value ${hasRevisi ? "revisi-value-old" : "revisi-value-same"}`}>
-                                                    {diajukan} {satuan}
-                                                  </span>
-                                                </div>
-                                                <div className="revisi-history-row">
-                                                  <span className="revisi-label">Disetujui:</span>
-                                                  <span className={`revisi-value ${hasRevisi ? (disetujui === 0 ? "revisi-value-rejected" : "revisi-value-new") : "revisi-value-same"}`}>
-                                                    {disetujui} {satuan}
-                                                  </span>
-                                                  {hasRevisi && (
-                                                    <span className="revisi-delta">
-                                                      {disetujui > diajukan ? "lebih" : "kurang"} {Math.abs(disetujui - diajukan)}
-                                                    </span>
-                                                  )}
-                                                </div>
-                                                {hasRevisi && (
-                                                  <div className="revisi-badge-changed">Direvisi Admin</div>
-                                                )}
-                                                {!hasRevisi && (
-                                                  <div className="revisi-badge-unchanged">Sesuai Pengajuan</div>
-                                                )}
-                                                {item.catatan_revisi && (
-                                                  <div className="revisi-note">
-                                                    Catatan Admin: {item.catatan_revisi}
-                                                  </div>
-                                                )}
-                                              </div>
-                                            ) : (
-                                              <div style={{ paddingLeft: "4px", marginTop: "2px", fontSize: "12px" }}>
-                                                <strong className="qty-tag">{diajukan} {satuan}</strong>
-                                              </div>
-                                            )}
+                                          <li key={item.id} style={{ marginBottom: "4px", fontSize: "13px" }}>
+                                            <span style={{ fontWeight: 600 }}>{namaBarang}</span> ({(isProcessed && disetujui != null) ? disetujui : diajukan} {satuan})
                                           </li>
                                         );
                                       })}
@@ -829,7 +930,7 @@ export default function Riwayat() {
                                     {hiddenCount > 0 && (
                                       <button
                                         type="button"
-                                        className="btn-expand-items"
+                                        style={{ background: 'none', border: 'none', color: '#2563eb', fontSize: '12px', cursor: 'pointer', padding: 0, marginTop: '4px', textDecoration: 'underline' }}
                                         onClick={() => setDetailPengajuan(p)}
                                       >
                                         + {hiddenCount} barang lainnya...
@@ -888,10 +989,10 @@ export default function Riwayat() {
                                   </button>
 
                                   {/* Form Pengambilan Barang (Jika Disetujui / Selesai) */}
-                                  {(p.status === "disetujui" || p.status === "selesai") && (
-                                    <button
-                                      type="button"
-                                      onClick={() => setPengambilanPengajuan(p)}
+                                    {(p.status === "disetujui" || p.status === "selesai") && (
+                                      <button
+                                        type="button"
+                                        onClick={() => handleOpenSerahTerima(p)}
                                       style={{
                                         padding: "4px 8px",
                                         background: p.status === "selesai" ? "#0284c7" : "#059669",
@@ -963,22 +1064,86 @@ export default function Riwayat() {
           <div className="card">
             <div className="card-title">Analisis Pengajuan Anda</div>
             <div className="card-subtitle">
-              Grafik dan ringkasan untuk membantu Anda memahami pola penggunaan ATK dan dana.
+              Grafik dan ringkasan kuantitas barang ATK yang diajukan dan disetujui.
             </div>
 
             {/* ================= FILTER BAR ================= */}
             <div className="chart-filter-bar">
-              <div className="filter-group">
-                <label>Tahun Akademik</label>
-                <select
-                  value={tahunFilter}
-                  onChange={(e) => setTahunFilter(e.target.value)}
-                >
-                  <option value="all">Semua Tahun</option>
-                  {chartData?.filters?.tahun_list?.map((t) => (
-                    <option key={t} value={t}>{t}</option>
-                  ))}
-                </select>
+              <div className="filter-group" style={{ flex: 1, minWidth: "100%" }}>
+                <label>Tahun Akademik (Multi-Select untuk Komparasi)</label>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: "6px", marginTop: "6px" }}>
+                  <label
+                    onClick={() => setSelectedYears([])}
+                    style={{
+                      padding: "5px 10px", borderRadius: "16px", fontSize: "11px", cursor: "pointer",
+                      backgroundColor: selectedYears.length === 0 ? "#005826" : "#e2e8f0",
+                      color: selectedYears.length === 0 ? "#fff" : "#475569",
+                      fontWeight: selectedYears.length === 0 ? 700 : 500,
+                      border: selectedYears.length === 0 ? "2px solid #005826" : "2px solid #cbd5e1",
+                    }}
+                  >
+                    <input type="checkbox" checked={selectedYears.length === 0} onChange={() => setSelectedYears([])} style={{ display: "none" }} />
+                    Semua (5 Tahun Terakhir)
+                  </label>
+                  {recentAcademicYears.map((yr) => {
+                    const isSelected = selectedYears.includes(yr);
+                    return (
+                      <label
+                        key={`yr-${yr}`}
+                        onClick={() => toggleYear(yr)}
+                        style={{
+                          padding: "5px 10px", borderRadius: "16px", fontSize: "11px", cursor: "pointer",
+                          backgroundColor: isSelected ? "#005826" : "#e2e8f0",
+                          color: isSelected ? "#fff" : "#475569",
+                          fontWeight: isSelected ? 700 : 500,
+                          border: isSelected ? "2px solid #005826" : "2px solid #cbd5e1",
+                        }}
+                      >
+                        <input type="checkbox" checked={isSelected} onChange={() => toggleYear(yr)} style={{ display: "none" }} />
+                        {yr}
+                      </label>
+                    );
+                  })}
+                  <button
+                    onClick={() => setShowArchiveYears(!showArchiveYears)}
+                    style={{
+                      padding: "5px 10px", borderRadius: "16px", fontSize: "11px", cursor: "pointer",
+                      backgroundColor: showArchiveYears ? "#7c3aed" : "#2563eb",
+                      color: "#FFFFFF",
+                      fontWeight: 600, border: showArchiveYears ? "2px solid #7c3aed" : "2px solid #2563eb",
+                    }}
+                  >
+                    {showArchiveYears ? "Sembunyikan Arsip" : "+ Lihat Tahun Lampau..."}
+                  </button>
+                </div>
+                {showArchiveYears && (
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: "6px", marginTop: "8px", padding: "8px", backgroundColor: "#faf5ff", borderRadius: "8px" }}>
+                    {archiveAcademicYears.map((yr) => {
+                      const isSelected = selectedYears.includes(yr);
+                      return (
+                        <label
+                          key={`arch-${yr}`}
+                          onClick={() => toggleYear(yr)}
+                          style={{
+                            padding: "5px 10px", borderRadius: "16px", fontSize: "11px", cursor: "pointer",
+                            backgroundColor: isSelected ? "#7c3aed" : "#f1f5f9",
+                            color: isSelected ? "#fff" : "#64748b",
+                            fontWeight: isSelected ? 700 : 500,
+                            border: isSelected ? "2px solid #7c3aed" : "2px solid #e2e8f0",
+                          }}
+                        >
+                          <input type="checkbox" checked={isSelected} onChange={() => toggleYear(yr)} style={{ display: "none" }} />
+                          {yr}
+                        </label>
+                      );
+                    })}
+                  </div>
+                )}
+                {isComparisonMode && (
+                  <div style={{ marginTop: "6px", fontSize: "11px", fontWeight: 600, color: "#b45309", backgroundColor: "#fef3c7", padding: "4px 10px", borderRadius: "10px", display: "inline-block" }}>
+                    Mode Komparasi: {effectiveSelectedYears.length} Tahun Akademik
+                  </div>
+                )}
               </div>
               <div className="filter-group">
                 <label>Status</label>
@@ -986,8 +1151,9 @@ export default function Riwayat() {
                   value={statusFilter}
                   onChange={(e) => setStatusFilter(e.target.value)}
                 >
-                  {chartData?.filters?.status_list?.map((s) => (
-                    <option key={s.value} value={s.value}>{s.label}</option>
+                  <option value="all">Semua Status</option>
+                  {availableStatus.map((s) => (
+                    <option key={s} value={s}>{s}</option>
                   ))}
                 </select>
               </div>
@@ -996,8 +1162,9 @@ export default function Riwayat() {
                   type="button"
                   className="btn-filter-reset"
                   onClick={() => {
-                    setTahunFilter('all');
+                    setSelectedYears([]);
                     setStatusFilter('all');
+                    setShowArchiveYears(false);
                   }}
                 >
                   Reset Filter
@@ -1005,41 +1172,36 @@ export default function Riwayat() {
               </div>
             </div>
 
-            {/* ================= STATISTIK RINGKASAN ================= */}
+            {/* ================= STATISTIK RINGKASAN (KUANTITAS) ================= */}
             {chartData && (
               <div className="stats-grid">
                 <div className="stat-card">
                   <div className="stat-label">Total Pengajuan</div>
                   <div className="stat-value">{chartData.summary.total_pengajuan}</div>
-                  <div className="stat-desc">Periode terfilter</div>
+                  <div className="stat-desc">Transaksi dalam periode</div>
                 </div>
                 <div className="stat-card stat-blue">
-                  <div className="stat-label">Total Nilai Diajukan</div>
+                  <div className="stat-label">Total Barang Diajukan</div>
                   <div className="stat-value">
-                    Rp {chartData.summary.total_nilai_diajukan.toLocaleString("id-ID")}
+                    {chartData.summary.total_qty_diajukan.toLocaleString("id-ID")}
                   </div>
-                  <div className="stat-desc">
-                    {chartData.summary.total_qty_diajukan} barang diajukan
-                  </div>
+                  <div className="stat-desc">Unit ATK diajukan</div>
                 </div>
                 <div className="stat-card stat-green">
-                  <div className="stat-label">Total Nilai Disetujui</div>
+                  <div className="stat-label">Total Barang Disetujui</div>
                   <div className="stat-value">
-                    Rp {chartData.summary.total_nilai_disetujui.toLocaleString("id-ID")}
+                    {chartData.summary.total_qty_disetujui.toLocaleString("id-ID")}
                   </div>
-                  <div className="stat-desc">
-                    {chartData.summary.total_qty_disetujui} barang disetujui
-                  </div>
+                  <div className="stat-desc">Unit ATK disetujui</div>
                 </div>
-                <div className={`stat-card ${chartData.summary.selisih_nilai >= 0 ? 'stat-amber' : 'stat-red'}`}>
-                  <div className="stat-label">Selisih (Disetujui - Diajukan)</div>
-                  <div className="stat-value">
-                    {chartData.summary.selisih_nilai >= 0 ? '+' : ''}
-                    Rp {chartData.summary.selisih_nilai.toLocaleString("id-ID")}
+                <div className="stat-card stat-amber">
+                  <div className="stat-label">Rasio Efisiensi / Persetujuan</div>
+ <div className="stat-value">
+                    {chartData.summary.total_qty_diajukan > 0
+                      ? Math.round((chartData.summary.total_qty_disetujui / chartData.summary.total_qty_diajukan) * 100)
+                      : 0}%
                   </div>
-                  <div className="stat-desc">
-                    {chartData.summary.selisih_nilai >= 0 ? 'Lebih dari pengajuan' : 'Kurang dari pengajuan'}
-                  </div>
+                  <div className="stat-desc">Indikator penekanan ATK</div>
                 </div>
               </div>
             )}
@@ -1049,66 +1211,87 @@ export default function Riwayat() {
               <p className="loading-text">Memuat data grafik...</p>
             ) : chartData && (
               <div className="charts-container">
-                {/* Tren Pengeluaran per Tahun */}
-                <div className="chart-card">
-                  <div className="chart-title">Tren Pengeluaran per Tahun Akademik</div>
-                  {chartData.tren_tahun.length > 0 ? (
-                    <ResponsiveContainer width="100%" height={280}>
-                      <AreaChart data={chartData.tren_tahun} margin={{ top: 10, right: 20, left: 0, bottom: 0 }}>
-                        <defs>
-                          <linearGradient id="colorDiajukan2" x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="5%" stopColor="#2563eb" stopOpacity={0.3}/>
-                            <stop offset="95%" stopColor="#2563eb" stopOpacity={0}/>
-                          </linearGradient>
-                          <linearGradient id="colorDisetujui2" x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="5%" stopColor="#16a34a" stopOpacity={0.3}/>
-                            <stop offset="95%" stopColor="#16a34a" stopOpacity={0}/>
-                          </linearGradient>
-                        </defs>
-                        <XAxis dataKey="tahun" tick={{ fontSize: 12 }} />
-                        <YAxis tickFormatter={(v) => `Rp ${(v / 1000000).toFixed(1)}jt`} tick={{ fontSize: 12 }} />
+                {/* Trend Penggunaan & Efisiensi ATK */}
+                <div className="chart-card chart-card-wide">
+                  <div className="chart-title">Trend Penggunaan & Efisiensi ATK</div>
+                  <div style={{ fontSize: "12px", color: "#64748b", marginBottom: "8px" }}>
+                    Perbandingan volume barang diajukan vs disetujui per tahun akademik
+                  </div>
+                  {chartData.perbandingan_barang.length > 0 ? (
+                    <ResponsiveContainer width="100%" height={320}>
+                      <BarChart data={chartData.perbandingan_barang} margin={{ top: 10, right: 20, left: 0, bottom: 0 }}>
+                        <XAxis dataKey="tahun" tick={{ fontSize: 11 }} />
+                        <YAxis tick={{ fontSize: 11 }} label={{ value: "Unit", angle: -90, position: "insideLeft", fontSize: 11 }} />
                         <Tooltip
-                          formatter={(value) => [`Rp ${value.toLocaleString("id-ID")}`, '']}
-                          labelStyle={{ fontWeight: 700 }}
+                          content={({ active, payload, label }) => {
+                            if (active && payload && payload.length) {
+                              const diajukan = payload.find(p => p.dataKey === 'diajukan')?.value || 0;
+                              const disetujui = payload.find(p => p.dataKey === 'disetujui')?.value || 0;
+                              const efficiency = diajukan > 0 ? Math.round((disetujui / diajukan) * 100) : 0;
+                              const diff = diajukan - disetujui;
+                              return (
+                                <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: '8px', padding: '12px', boxShadow: '0 4px 6px -1px rgba(0,0,0,0.1)', fontSize: '13px' }}>
+                                  <p style={{ fontWeight: 700, marginBottom: '8px', color: '#0f172a' }}>Tahun: {label}</p>
+                                  <p style={{ color: '#0284c7', margin: '4px 0' }}>Diajukan: {diajukan.toLocaleString("id-ID")} Unit</p>
+                                  <p style={{ color: '#16a34a', margin: '4px 0' }}>Disetujui: {disetujui.toLocaleString("id-ID")} Unit</p>
+                                  <p style={{ color: '#d97706', margin: '4px 0', fontWeight: 600 }}>Efisiensi: {efficiency}%</p>
+                                  <p style={{ color: '#64748b', margin: '4px 0', fontSize: '12px' }}>Selisih: {diff.toLocaleString("id-ID")} Unit</p>
+                                </div>
+                              );
+                            }
+                            return null;
+                          }}
                         />
                         <Legend />
-                        <Area type="monotone" dataKey="nilai_diajukan" stroke="#2563eb" fillOpacity={1} fill="url(#colorDiajukan2)" name="Diajukan" />
-                        <Area type="monotone" dataKey="nilai_disetujui" stroke="#16a34a" fillOpacity={1} fill="url(#colorDisetujui2)" name="Disetujui" />
-                      </AreaChart>
-                    </ResponsiveContainer>
-                  ) : (
-                    <div className="chart-empty">Belum ada data tren untuk filter ini.</div>
-                  )}
-                </div>
-
-                {/* Perbandingan Jumlah Barang */}
-                <div className="chart-card">
-                  <div className="chart-title">Perbandingan Jumlah Barang: Diajukan vs Disetujui</div>
-                  {chartData.perbandingan_barang.length > 0 ? (
-                    <ResponsiveContainer width="100%" height={280}>
-                      <BarChart data={chartData.perbandingan_barang} margin={{ top: 10, right: 20, left: 0, bottom: 0 }}>
-                        <XAxis dataKey="tahun" tick={{ fontSize: 12 }} />
-                        <YAxis tick={{ fontSize: 12 }} />
-                        <Tooltip cursor={{ fill: 'rgba(0,0,0,0.05)' }} />
-                        <Legend />
-                        <Bar dataKey="diajukan" fill="#2563eb" radius={[4, 4, 0, 0]} name="Diajukan" />
-                        <Bar dataKey="disetujui" fill="#16a34a" radius={[4, 4, 0, 0]} name="Disetujui" />
+                        <Bar dataKey="diajukan" name="Diajukan" fill="#0284c7" radius={[4, 4, 0, 0]} />
+                        <Bar dataKey="disetujui" name="Disetujui" fill="#16a34a" radius={[4, 4, 0, 0]} />
                       </BarChart>
                     </ResponsiveContainer>
                   ) : (
-                    <div className="chart-empty">Belum ada data perbandingan untuk filter ini.</div>
+                    <div className="chart-empty">
+                      <div style={{ textAlign: 'center' }}>
+                        <div style={{ fontSize: '40px', marginBottom: '10px' }}>📊</div>
+                        <div>Tidak ada data analisis pengajuan untuk kombinasi filter ini</div>
+                      </div>
+                    </div>
                   )}
                 </div>
 
                 {/* Komposisi Barang Disetujui */}
                 <div className="chart-card chart-card-wide">
-                  <div className="chart-title">Komposisi Barang Disetujui (Top 8)</div>
-                  {chartData.komposisi_barang.length > 0 ? (
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
+                    <div className="chart-title" style={{ marginBottom: 0, borderBottom: "none", paddingBottom: 0 }}>
+                      {komposisiFilter === "all"
+                        ? "Komposisi Barang Diajukan & Disetujui (Top 8)"
+                        : komposisiFilter === "diajukan"
+                        ? "Komposisi Barang Diajukan (Top 8)"
+                        : "Komposisi Barang Disetujui (Top 8)"}
+                    </div>
+                    <select
+                      value={komposisiFilter}
+                      onChange={(e) => setKomposisiFilter(e.target.value)}
+                      style={{
+                        padding: "6px 12px",
+                        borderRadius: "8px",
+                        border: "1.5px solid #cbd5e1",
+                        fontSize: "12px",
+                        background: "#fff",
+                        color: "#1e293b",
+                        cursor: "pointer",
+                        outline: "none",
+                      }}
+                    >
+                      <option value="all">Semua Status</option>
+                      <option value="diajukan">Diajukan</option>
+                      <option value="disetujui">Disetujui</option>
+                    </select>
+                  </div>
+                  {filteredKomposisiData.length > 0 ? (
                     <ResponsiveContainer width="100%" height={320}>
                       <PieChart>
                         <Pie
-                          data={chartData.komposisi_barang}
-                          dataKey="nilai_disetujui"
+                          data={filteredKomposisiData}
+                          dataKey={komposisiFilter === "diajukan" ? "qty_diajukan" : komposisiFilter === "disetujui" ? "qty_disetujui" : "total"}
                           nameKey="nama_barang"
                           cx="50%"
                           cy="50%"
@@ -1116,12 +1299,12 @@ export default function Riwayat() {
                           label={({ nama_barang, percent }) => `${nama_barang} (${(percent * 100).toFixed(0)}%)`}
                           labelLine={{ stroke: '#94a3b8', strokeWidth: 1 }}
                         >
-                          {chartData.komposisi_barang.map((entry, index) => (
+                          {filteredKomposisiData.map((entry, index) => (
                             <Cell key={`cell-${index}`} fill={PIE_COLORS[index % PIE_COLORS.length]} />
                           ))}
                         </Pie>
                         <Tooltip
-                          formatter={(value, name) => [`Rp ${value.toLocaleString("id-ID")}`, name]}
+                          formatter={(value, name) => [`${value.toLocaleString("id-ID")} Unit`, name]}
                         />
                       </PieChart>
                     </ResponsiveContainer>
@@ -1446,10 +1629,8 @@ export default function Riwayat() {
                       <th>Satuan</th>
                       <th>Kebutuhan</th>
                       <th>Sisa Stok</th>
-                      <th>Diajukan</th>
-                      <th>Harga Satuan</th>
-                      <th>Subtotal</th>
-                      <th>Status Disetujui</th>
+                      <th>Diajukan Awal</th>
+                      <th>Jumlah Disetujui</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -1486,8 +1667,6 @@ export default function Riwayat() {
                           <td className="text-center">
                             <strong>{diajukan}</strong>
                           </td>
-                          <td className="text-right">Rp {(harga).toLocaleString("id-ID")}</td>
-                          <td className="text-right font-semibold">Rp {subtotal.toLocaleString("id-ID")}</td>
                           <td className="text-center">
                             {isProcessed && disetujui != null ? (
                               <span className={`revisi-value ${hasRevisi ? (disetujui === 0 ? "revisi-value-rejected" : "revisi-value-new") : "revisi-value-same"}`}>
@@ -1546,5 +1725,6 @@ export default function Riwayat() {
         />
       )}
     </div>
+    </ErrorBoundary>
   );
 }

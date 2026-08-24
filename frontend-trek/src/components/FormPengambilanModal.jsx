@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from "react";
 import Swal from "sweetalert2";
 
-const API_BASE = import.meta.env.VITE_API_BASE || "http://127.0.0.1:8000/api";
+const API_BASE = import.meta.env.VITE_API_BASE || "http://localhost:8000/api";
 
 export default function FormPengambilanModal({ isOpen, onClose, pengajuan, onSuccess }) {
   const token = localStorage.getItem("token");
@@ -21,10 +21,6 @@ export default function FormPengambilanModal({ isOpen, onClose, pengajuan, onSuc
   const [pengambilansHistory, setPengambilansHistory] = useState([]);
   const [isFullyTaken, setIsFullyTaken] = useState(false);
   const [loadingData, setLoadingData] = useState(false);
-
-  const canvasRef = useRef(null);
-  const [isDrawing, setIsDrawing] = useState(false);
-  const [hasSignature, setHasSignature] = useState(false);
 
   const NumericInput = ({ value, onChange, placeholder = "0", disabled = false, className = "", readOnly = false, max }) => {
     const [display, setDisplay] = useState(() => {
@@ -79,16 +75,27 @@ export default function FormPengambilanModal({ isOpen, onClose, pengajuan, onSuc
   };
 
   useEffect(() => {
-    if (isOpen && pengajuan) {
-      setNamaPenerima(pengajuan.nama_pemohon || currentUser?.name || "");
-      setUnit(pengajuan.unit || currentUser?.unit || "");
-      setTanggalPengambilan(new Date().toISOString().split("T")[0]);
-      setCatatanKondisi("");
-      setFotoSerahTerima(null);
-      setFotoPreview(null);
-      setHasSignature(false);
+    try {
+      if (isOpen && pengajuan) {
+        setNamaPenerima(pengajuan?.nama_pemohon || currentUser?.name || "");
+        setUnit(pengajuan?.unit || currentUser?.unit || "");
+        
+        // Ensure valid date formatting
+        try {
+          setTanggalPengambilan(new Date().toISOString().split("T")[0]);
+        } catch (e) {
+          setTanggalPengambilan("");
+        }
 
-      loadHandoverData();
+        setCatatanKondisi("");
+        setFotoSerahTerima(null);
+        setFotoPreview(null);
+        
+        loadHandoverData();
+      }
+    } catch (err) {
+      console.error("Error initializing FormPengambilanModal state:", err);
+      // Optional: non-blocking toast using SweetAlert or standard console.error
     }
   }, [isOpen, pengajuan]);
 
@@ -105,18 +112,18 @@ export default function FormPengambilanModal({ isOpen, onClose, pengajuan, onSuc
         setIsFullyTaken(data.is_fully_taken || false);
 
         // Build items based on items_status (with sisa_belum_diambil)
-        const statusItems = data.items_status || [];
-        const initialItems = statusItems.map((item) => {
-          const sisa = item.sisa_belum_diambil ?? 0;
+        const statusItems = data?.items_status || [];
+        const initialItems = (Array.isArray(statusItems) ? statusItems : []).map((item) => {
+          const sisa = item?.sisa_belum_diambil ?? 0;
           return {
             pengajuan_item_id: item.id,
             barang_id: item.barang_id,
             nama: item.barang?.nama || `Barang #${item.barang_id}`,
             kode: item.barang?.kode || "-",
-            satuan: item.barang?.satuan || "Pcs",
-            stok_gudang: item.barang?.stok ?? 0,
-            jumlah_disetujui: item.jumlah_disetujui_final ?? 0,
-            jumlah_diambil_kumulatif: item.jumlah_diambil_kumulatif ?? 0,
+            satuan: item?.barang?.satuan || "Pcs",
+            stok_gudang: item?.barang?.stok ?? 0,
+            jumlah_disetujui: item?.jumlah_disetujui_final ?? 0,
+            jumlah_diambil_kumulatif: item?.jumlah_diambil_kumulatif ?? 0,
             sisa_belum_diambil: sisa,
             jumlah_diambil: sisa, // Default to remaining qty
             catatan: "",
@@ -129,43 +136,6 @@ export default function FormPengambilanModal({ isOpen, onClose, pengajuan, onSuc
     } finally {
       setLoadingData(false);
     }
-  };
-
-  // Canvas drawing handlers
-  const startDrawing = (e) => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext("2d");
-    const rect = canvas.getBoundingClientRect();
-    ctx.beginPath();
-    ctx.moveTo(e.clientX - rect.left, e.clientY - rect.top);
-    setIsDrawing(true);
-    setHasSignature(true);
-  };
-
-  const draw = (e) => {
-    if (!isDrawing) return;
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext("2d");
-    const rect = canvas.getBoundingClientRect();
-    ctx.lineTo(e.clientX - rect.left, e.clientY - rect.top);
-    ctx.strokeStyle = "#0f172a";
-    ctx.lineWidth = 2;
-    ctx.lineCap = "round";
-    ctx.stroke();
-  };
-
-  const stopDrawing = () => {
-    setIsDrawing(false);
-  };
-
-  const clearSignature = () => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext("2d");
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    setHasSignature(false);
   };
 
   const handleFileChange = (e) => {
@@ -224,11 +194,6 @@ export default function FormPengambilanModal({ isOpen, onClose, pengajuan, onSuc
       return;
     }
 
-    let signatureDataUrl = null;
-    if (hasSignature && canvasRef.current) {
-      signatureDataUrl = canvasRef.current.toDataURL("image/png");
-    }
-
     const confirmRes = await Swal.fire({
       title: "Konfirmasi Pengambilan Barang",
       html: `Pastikan fisik barang telah diserahkan sejumlah <b>${totalDiambil} item</b>.<br><b>Stok di sistem akan otomatis berkurang.</b> Lanjutkan?`,
@@ -249,7 +214,6 @@ export default function FormPengambilanModal({ isOpen, onClose, pengajuan, onSuc
       formData.append("unit", unit);
       formData.append("tanggal_pengambilan", tanggalPengambilan);
       if (catatanKondisi) formData.append("catatan_kondisi", catatanKondisi);
-      if (signatureDataUrl) formData.append("tanda_tangan", signatureDataUrl);
       if (fotoSerahTerima) formData.append("foto_serah_terima", fotoSerahTerima);
 
       items.forEach((item, index) => {
@@ -344,10 +308,10 @@ export default function FormPengambilanModal({ isOpen, onClose, pengajuan, onSuc
           width: "100%",
           maxWidth: "850px",
           maxHeight: "90vh",
-          overflowY: "auto",
           boxShadow: "0 20px 25px -5px rgba(0, 0, 0, 0.2)",
           display: "flex",
           flexDirection: "column",
+          overflow: "hidden",
         }}
       >
         {/* Header */}
@@ -393,7 +357,7 @@ export default function FormPengambilanModal({ isOpen, onClose, pengajuan, onSuc
         </div>
 
         {/* Content */}
-        <div style={{ padding: "24px" }}>
+        <div style={{ flex: 1, overflowY: "auto", padding: "24px", display: "flex", flexDirection: "column" }}>
           {loadingData ? (
             <div style={{ textAlign: "center", padding: "40px 0", color: "#64748b" }}>
               Memuat data pengambilan barang...
@@ -505,7 +469,7 @@ export default function FormPengambilanModal({ isOpen, onClose, pengajuan, onSuc
                     <h4 style={{ margin: "0 0 10px 0", fontSize: "14px", fontWeight: "700", color: "#1e293b" }}>
                       Daftar Barang & Sisa yang Boleh Diambil:
                     </h4>
-                    <div style={{ overflowX: "auto", border: "1px solid #e2e8f0", borderRadius: "8px" }}>
+                    <div style={{ overflowX: "auto", border: "1px solid #e2e8f0", borderRadius: "8px", maxHeight: "320px", overflowY: "auto" }}>
                       <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "13px" }}>
                         <thead>
                           <tr style={{ background: "#f1f5f9", textAlign: "left", color: "#475569" }}>
@@ -580,7 +544,7 @@ export default function FormPengambilanModal({ isOpen, onClose, pengajuan, onSuc
                   </div>
 
                   {/* Catatan Kondisi & Bukti Serah Terima */}
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px", marginBottom: "20px" }}>
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr", gap: "16px", marginBottom: "20px" }}>
                     <div>
                       <label style={{ display: "block", fontSize: "12px", fontWeight: "600", color: "#475569", marginBottom: "6px" }}>
                         Catatan Kondisi Barang / Serah Terima
@@ -621,93 +585,9 @@ export default function FormPengambilanModal({ isOpen, onClose, pengajuan, onSuc
                         )}
                       </div>
                     </div>
-
-                    {/* Digital Signature */}
-                    <div>
-                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "6px" }}>
-                        <label style={{ fontSize: "12px", fontWeight: "600", color: "#475569" }}>
-                          ✍️ Tanda Tangan Digital Penerima
-                        </label>
-                        {hasSignature && (
-                          <button
-                            type="button"
-                            onClick={clearSignature}
-                            style={{
-                              background: "none",
-                              border: "none",
-                              color: "#ef4444",
-                              fontSize: "11px",
-                              fontWeight: "600",
-                              cursor: "pointer",
-                            }}
-                          >
-                            Hapus TTD
-                          </button>
-                        )}
-                      </div>
-                      <div
-                        style={{
-                          border: "2px dashed #cbd5e1",
-                          borderRadius: "8px",
-                          background: "#fafafa",
-                          cursor: "crosshair",
-                        }}
-                      >
-                        <canvas
-                          ref={canvasRef}
-                          width={340}
-                          height={120}
-                          onMouseDown={startDrawing}
-                          onMouseMove={draw}
-                          onMouseUp={stopDrawing}
-                          onMouseLeave={stopDrawing}
-                          style={{ width: "100%", height: "120px", display: "block" }}
-                        />
-                      </div>
-                      <div style={{ fontSize: "11px", color: "#94a3b8", marginTop: "4px", textAlign: "center" }}>
-                        Goreskan tanda tangan penerima di atas kotak
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Actions */}
-                  <div style={{ display: "flex", justifyContent: "flex-end", gap: "12px", borderTop: "1px solid #e2e8f0", paddingTop: "16px", marginBottom: "24px" }}>
-                    <button
-                      type="button"
-                      onClick={onClose}
-                      style={{
-                        padding: "10px 18px",
-                        background: "#f1f5f9",
-                        color: "#475569",
-                        border: "none",
-                        borderRadius: "8px",
-                        fontWeight: "600",
-                        cursor: "pointer",
-                        fontSize: "13px",
-                      }}
-                    >
-                      Batal
-                    </button>
-                    <button
-                      type="submit"
-                      disabled={submitting}
-                      style={{
-                        padding: "10px 22px",
-                        background: submitting ? "#94a3b8" : "linear-gradient(135deg, #059669 0%, #047857 100%)",
-                        color: "#ffffff",
-                        border: "none",
-                        borderRadius: "8px",
-                        fontWeight: "700",
-                        cursor: submitting ? "not-allowed" : "pointer",
-                        fontSize: "13px",
-                        boxShadow: "0 4px 6px -1px rgba(5, 150, 105, 0.3)",
-                      }}
-                    >
-                      {submitting ? "Menyimpan & Memotong Stok..." : "Konfirmasi Penyerahan Barang"}
-                    </button>
                   </div>
                 </form>
-              )}
+                )}
 
               {/* RIWAYAT PENGAMBILAN SEBELUMNYA (Multi-Handover History) */}
               {pengambilansHistory.length > 0 && (
@@ -776,6 +656,46 @@ export default function FormPengambilanModal({ isOpen, onClose, pengajuan, onSuc
             </>
           )}
         </div>
+
+        {/* Sticky Actions Footer */}
+        {!isFullyTaken && (
+          <div style={{ padding: "16px 24px", borderTop: "1px solid #e2e8f0", background: "#ffffff", display: "flex", justifyContent: "flex-end", gap: "12px" }}>
+            <button
+              type="button"
+              onClick={onClose}
+              style={{
+                padding: "10px 18px",
+                background: "#f1f5f9",
+                color: "#475569",
+                border: "none",
+                borderRadius: "8px",
+                fontWeight: "600",
+                cursor: "pointer",
+                fontSize: "13px",
+              }}
+            >
+              Batal
+            </button>
+            <button
+              type="button"
+              onClick={handleSubmit}
+              disabled={submitting}
+              style={{
+                padding: "10px 22px",
+                background: submitting ? "#94a3b8" : "linear-gradient(135deg, #059669 0%, #047857 100%)",
+                color: "#ffffff",
+                border: "none",
+                borderRadius: "8px",
+                fontWeight: "700",
+                cursor: submitting ? "not-allowed" : "pointer",
+                fontSize: "13px",
+                boxShadow: "0 4px 6px -1px rgba(5, 150, 105, 0.3)",
+              }}
+            >
+              {submitting ? "Menyimpan & Memotong Stok..." : "Konfirmasi Penyerahan Barang"}
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

@@ -1,5 +1,5 @@
 import DesktopSidebarToggle from '../../components/DesktopSidebarToggle';
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
 import * as XLSX from "xlsx";
 import Swal from "sweetalert2";
@@ -9,6 +9,53 @@ import RoleSwitcher from "../../components/RoleSwitcher";
 import PeriodeTimer from "../../components/PeriodeTimer";
 import SidebarLogo from "../../components/SidebarLogo";
 import useSupportUnread from "../../hooks/useSupportUnread";
+
+const NumericInput = ({ value, onChange, placeholder = "0", disabled = false, className = "", readOnly = false }) => {
+  const [display, setDisplay] = React.useState(() => {
+    const v = value ?? 0;
+    return v === 0 ? "" : String(v);
+  });
+  const justBlurred = React.useRef(false);
+
+  React.useEffect(() => {
+    if (justBlurred.current) {
+      justBlurred.current = false;
+      return;
+    }
+    const v = value ?? 0;
+    setDisplay(v === 0 ? "" : String(v));
+  }, [value]);
+
+  const handleChange = (e) => {
+    const raw = e.target.value;
+    const cleaned = raw.replace(/[^0-9]/g, "");
+    setDisplay(cleaned);
+    const num = cleaned === "" ? 0 : parseInt(cleaned, 10) || 0;
+    onChange(num);
+  };
+
+  const handleBlur = () => {
+    if (display === "") {
+      justBlurred.current = true;
+      setDisplay("0");
+      onChange(0);
+    }
+  };
+
+  return (
+    <input
+      type="text"
+      inputMode="numeric"
+      className={`input-number ${className}`}
+      value={display}
+      onChange={handleChange}
+      onBlur={handleBlur}
+      placeholder={placeholder}
+      disabled={disabled}
+      readOnly={readOnly}
+    />
+  );
+};
 
 function Pengajuan() {
   const navigate = useNavigate();
@@ -1123,66 +1170,12 @@ function Pengajuan() {
     });
   };
 
-  const NumericInput = ({ value, onChange, placeholder = "0", disabled = false, className = "", readOnly = false }) => {
-    const [display, setDisplay] = useState(() => {
-      const v = value ?? 0;
-      return v === 0 ? "" : String(v);
-    });
-    const justBlurred = React.useRef(false);
-
-    useEffect(() => {
-      if (justBlurred.current) {
-        justBlurred.current = false;
-        return;
-      }
-      const v = value ?? 0;
-      setDisplay(v === 0 ? "" : String(v));
-    }, [value]);
-
-    const handleChange = (e) => {
-      const raw = e.target.value;
-      const cleaned = raw.replace(/[^0-9]/g, "");
-      setDisplay(cleaned);
-      const num = cleaned === "" ? 0 : parseInt(cleaned, 10) || 0;
-      onChange(num);
-    };
-
-    const handleBlur = () => {
-      if (display === "") {
-        justBlurred.current = true;
-        setDisplay("0");
-        onChange(0);
-      }
-    };
-
-    return (
-      <input
-        type="text"
-        inputMode="numeric"
-        className={`input-number ${className}`}
-        value={display}
-        onChange={handleChange}
-        onBlur={handleBlur}
-        placeholder={placeholder}
-        disabled={disabled}
-        readOnly={readOnly}
-      />
-    );
-  };
-
-  // total nilai semua item
-  const totalNilai = items.reduce(
-    (sum, item) => sum + item.jumlahDiajukan * item.estimasiNilai,
-    0
-  );
-
   // total jumlah diajukan
   const totalJumlahDiajukan = items.reduce(
     (sum, item) => sum + item.jumlahDiajukan,
     0
   );
 
-  // validasi STEP 1
   const handleNextFromStep1 = () => {
     // ❗ Kalau sudah pernah mengajukan → stop di sini
     if (limitError) {
@@ -1886,9 +1879,9 @@ function Pengajuan() {
                     </div>
 
                     <div className="total-nilai">
-                      Total nilai pengajuan:{" "}
+                      Total Kuantitas Barang:{" "}
                       <strong>
-                        Rp {totalNilai.toLocaleString("id-ID")}
+                        {totalJumlahDiajukan} Unit
                       </strong>
                     </div>
 
@@ -1969,12 +1962,8 @@ function Pengajuan() {
                       {/* RINGKASAN */}
                       <div className="confirm-summary">
                         <div>
-                          <span>Total Jumlah</span>
-                          <strong>{totalJumlahDiajukan}</strong>
-                        </div>
-                        <div>
-                          <span>Total Nilai</span>
-                          <strong>Rp {totalNilai.toLocaleString("id-ID")}</strong>
+                          <span>Total Kuantitas</span>
+                          <strong>{totalJumlahDiajukan} Unit</strong>
                         </div>
                       </div>
 

@@ -9,7 +9,7 @@ import useSupportUnread from "../../hooks/useSupportUnread";
 import "../../css/layout.css";
 import "../../css/Pengumuman.css";
 
-const API_BASE = import.meta.env.VITE_API_BASE || "http://127.0.0.1:8000/api";
+const API_BASE = import.meta.env.VITE_API_BASE || "http://localhost:8000/api";
 
 const normalizeRole = (role) =>
   String(role || "")
@@ -423,7 +423,7 @@ export default function Pengumuman() {
                 {announcements.map((item) => {
                   const isImportant = item.priority === "IMPORTANT";
                   const isPublished = item.status === "PUBLISHED";
-                  const readRatio = totalUsers > 0 ? Math.round(((item.reads_count || 0) / totalUsers) * 100) : 0;
+                  const readRatio = item.read_percentage || (totalUsers > 0 ? Math.round(((item.reads_count || 0) / totalUsers) * 100) : 0);
 
                   return (
                     <div

@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import Swal from "sweetalert2";
 
-const API_BASE = import.meta.env.VITE_API_BASE || "http://127.0.0.1:8000/api";
+const API_BASE = import.meta.env.VITE_API_BASE || "http://localhost:8000/api";
 
 const ACCEPTED_TYPES = ".pdf,.png,.jpg,.jpeg,.xlsx,.xls,.docx,.doc";
 const MAX_SIZE = 10 * 1024 * 1024;
