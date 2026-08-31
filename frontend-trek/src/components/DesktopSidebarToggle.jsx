@@ -3,40 +3,29 @@ import '../css/DesktopSidebarToggle.css';
 
 export default function DesktopSidebarToggle({ isSidebarOpen, setIsSidebarOpen }) {
   const [showButton, setShowButton] = useState(false);
-  const hoverTimer = useRef(null);
+  const isHoveredRef = useRef(false);
 
   useEffect(() => {
     const handleMouseMove = (e) => {
-      // Only run this logic on desktop
+      // Only run on desktop
       if (window.innerWidth <= 768) return;
 
-      // If cursor is at the far left edge (e.g., x <= 20px)
-      if (e.clientX <= 20) {
-        if (!hoverTimer.current && !showButton) {
-          hoverTimer.current = setTimeout(() => {
-            setShowButton(true);
-          }, 2000); // 2 seconds delay
-        }
-      } else {
-        // If cursor moves away and we are not hovering the button itself
-        if (e.clientX > 80) {
-          if (hoverTimer.current) {
-            clearTimeout(hoverTimer.current);
-            hoverTimer.current = null;
-          }
-          setShowButton(false);
-        }
+      // Jika kursor berada di tepi kiri layar (x <= 40px), tampilkan tombol
+      if (e.clientX <= 40) {
+        setShowButton(true);
+      } else if (e.clientX > 70 && !isHoveredRef.current) {
+        // Hanya sembunyikan jika kursor benar-benar keluar dari area tombol dan tidak sedang di-hover
+        setShowButton(false);
       }
     };
 
     window.addEventListener('mousemove', handleMouseMove);
     return () => {
       window.removeEventListener('mousemove', handleMouseMove);
-      if (hoverTimer.current) clearTimeout(hoverTimer.current);
     };
-  }, [showButton]);
+  }, []);
 
-  // We don't render this component on mobile since mobile uses the topbar hamburger
+  // Tidak render di mobile karena mobile menggunakan hamburger di topbar
   if (window.innerWidth <= 768) return null;
 
   return (
@@ -44,10 +33,17 @@ export default function DesktopSidebarToggle({ isSidebarOpen, setIsSidebarOpen }
       className={`desktop-sidebar-toggle ${showButton ? 'visible' : ''} ${isSidebarOpen ? 'open' : ''}`}
       onClick={() => {
         setIsSidebarOpen(!isSidebarOpen);
-        setShowButton(true); 
       }}
-      onMouseEnter={() => setShowButton(true)}
-      title="Toggle Sidebar"
+      onMouseEnter={() => {
+        isHoveredRef.current = true;
+        setShowButton(true);
+      }}
+      onMouseLeave={() => {
+        isHoveredRef.current = false;
+        setShowButton(false);
+      }}
+      title={isSidebarOpen ? "Tutup Sidebar" : "Buka Sidebar"}
+      aria-label={isSidebarOpen ? "Tutup Sidebar" : "Buka Sidebar"}
     >
       <span className="dt-hamburger-line"></span>
       <span className="dt-hamburger-line"></span>

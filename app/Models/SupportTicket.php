@@ -15,6 +15,7 @@ class SupportTicket extends Model
         'subject',
         'priority',
         'message',
+        'attachment_url',
         'status',
         'admin_message',
         'is_read',

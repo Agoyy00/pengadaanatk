@@ -13,6 +13,7 @@ class SupportTicketReply extends Model
         'ticket_id',
         'user_id',
         'message',
+        'attachment_url',
         'sender_type',
         'is_read',
     ];

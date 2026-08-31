@@ -1,0 +1,676 @@
+/* =============================================
+   LDAP AUTOCOMPLETE SEARCH & USER MANAGEMENT
+   Design System: YARSI Green (#005826) + Gold (#d4af37)
+   ============================================= */
+
+/* ===== SEARCH CONTAINER ===== */
+.ldap-search-container {
+    position: relative;
+    width: 100%;
+    max-width: 520px;
+}
+
+.ldap-search-label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 14px;
+    font-weight: 700;
+    color: #005826;
+    margin-bottom: 8px;
+    letter-spacing: -0.01em;
+}
+
+.ldap-search-label .label-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    background: linear-gradient(135deg, #f0fdf4, #dcfce7);
+    font-size: 14px;
+}
+
+/* ===== SEARCH INPUT WRAPPER ===== */
+.ldap-search-input-wrapper {
+    position: relative;
+    display: flex;
+    align-items: center;
+    width: 100%;
+}
+
+.ldap-search-input {
+    width: 100%;
+    padding: 14px 48px 14px 44px;
+    border-radius: 14px;
+    border: 1.5px solid rgba(0, 88, 38, 0.15);
+    background: linear-gradient(180deg, #ffffff 0%, #f9fafb 100%);
+    font-size: 14px;
+    font-family: 'Plus Jakarta Sans', sans-serif;
+    color: #111827;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04), inset 0 1px 0 rgba(255, 255, 255, 0.6);
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    outline: none;
+}
+
+.ldap-search-input::placeholder {
+    color: #9ca3af;
+    font-weight: 400;
+}
+
+.ldap-search-input:hover {
+    border-color: rgba(0, 88, 38, 0.35);
+    box-shadow: 0 4px 12px rgba(0, 88, 38, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.6);
+}
+
+.ldap-search-input:focus {
+    border-color: #005826;
+    box-shadow: 0 0 0 3px rgba(0, 88, 38, 0.12), 0 4px 12px rgba(0, 88, 38, 0.08);
+}
+
+.ldap-search-icon {
+    position: absolute;
+    left: 14px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: #6b7280;
+    font-size: 16px;
+    pointer-events: none;
+    transition: color 0.2s ease;
+}
+
+.ldap-search-input:focus ~ .ldap-search-icon,
+.ldap-search-input-wrapper:focus-within .ldap-search-icon {
+    color: #005826;
+}
+
+.ldap-search-clear {
+    position: absolute;
+    right: 14px;
+    top: 50%;
+    transform: translateY(-50%);
+    background: #f1f5f9;
+    border: none;
+    border-radius: 50%;
+    width: 24px;
+    height: 24px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    color: #64748b;
+    font-size: 11px;
+    font-weight: 700;
+    transition: all 0.2s ease;
+    box-shadow: none;
+    padding: 0;
+    z-index: 2;
+}
+
+.ldap-search-clear:hover {
+    background: #fee2e2 !important;
+    color: #dc2626 !important;
+    transform: translateY(-50%) scale(1.1);
+}
+
+.ldap-search-hint {
+    font-size: 12px;
+    color: #6b7280;
+    margin-top: 6px;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+/* ===== DROPDOWN ===== */
+.ldap-dropdown {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    right: 0;
+    background: rgba(255, 255, 255, 0.98);
+    backdrop-filter: blur(20px) saturate(160%);
+    -webkit-backdrop-filter: blur(20px) saturate(160%);
+    border: 1.5px solid rgba(0, 88, 38, 0.15);
+    border-radius: 16px;
+    box-shadow: 0 20px 40px rgba(0, 0, 0, 0.15), 0 8px 16px rgba(0, 0, 0, 0.08);
+    z-index: 100;
+    max-height: 340px;
+    overflow-y: auto;
+    padding: 6px;
+    animation: ldapDropdownIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes ldapDropdownIn {
+    from {
+        opacity: 0;
+        transform: translateY(-8px) scale(0.98);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+.ldap-dropdown::-webkit-scrollbar {
+    width: 5px;
+}
+.ldap-dropdown::-webkit-scrollbar-track {
+    background: transparent;
+}
+.ldap-dropdown::-webkit-scrollbar-thumb {
+    background: rgba(0, 88, 38, 0.15);
+    border-radius: 4px;
+}
+.ldap-dropdown::-webkit-scrollbar-thumb:hover {
+    background: rgba(0, 88, 38, 0.3);
+}
+
+/* ===== DROPDOWN ITEM ===== */
+.ldap-dropdown-item {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    cursor: pointer;
+    transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+    border: 1.5px solid transparent;
+}
+
+.ldap-dropdown-item:hover {
+    background: linear-gradient(135deg, #f0fdf4, #ecfdf5);
+    border-color: rgba(0, 88, 38, 0.12);
+    transform: translateX(4px);
+}
+
+.ldap-dropdown-item.is-registered {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
+.ldap-dropdown-item.is-registered:hover {
+    background: #fef2f2;
+    border-color: rgba(239, 68, 68, 0.15);
+    transform: none;
+}
+
+.ldap-avatar {
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    background: linear-gradient(135deg, #005826, #16a34a);
+    color: #ffffff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 14px;
+    font-weight: 800;
+    font-family: 'Outfit', 'Plus Jakarta Sans', sans-serif;
+    flex-shrink: 0;
+    box-shadow: 0 4px 8px rgba(0, 88, 38, 0.2);
+    overflow: hidden;
+}
+
+.ldap-avatar img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.ldap-item-info {
+    flex: 1;
+    min-width: 0;
+}
+
+.ldap-item-name {
+    font-size: 13.5px;
+    font-weight: 700;
+    color: #0f172a;
+    line-height: 1.3;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.ldap-item-email {
+    font-size: 12px;
+    color: #64748b;
+    margin-top: 1px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.ldap-item-dept {
+    font-size: 11px;
+    color: #94a3b8;
+    margin-top: 2px;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.ldap-item-badge {
+    display: inline-flex;
+    align-items: center;
+    font-size: 10.5px;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 999px;
+    margin-left: auto;
+    flex-shrink: 0;
+}
+
+.ldap-item-badge.registered {
+    background: #fef2f2;
+    color: #dc2626;
+    border: 1px solid #fecaca;
+}
+
+/* ===== DROPDOWN STATES ===== */
+.ldap-dropdown-state {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 24px 16px;
+    text-align: center;
+    gap: 8px;
+}
+
+.ldap-dropdown-state .state-icon {
+    font-size: 24px;
+    opacity: 0.7;
+}
+
+.ldap-dropdown-state .state-text {
+    font-size: 13px;
+    color: #64748b;
+    font-weight: 500;
+}
+
+.ldap-dropdown-state .state-text.error {
+    color: #dc2626;
+}
+
+/* ===== SPINNER ===== */
+.ldap-spinner {
+    width: 20px;
+    height: 20px;
+    border: 2.5px solid #e2e8f0;
+    border-top-color: #005826;
+    border-radius: 50%;
+    animation: ldapSpin 0.7s linear infinite;
+}
+
+@keyframes ldapSpin {
+    to { transform: rotate(360deg); }
+}
+
+.ldap-input-spinner {
+    position: absolute;
+    right: 14px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 18px;
+    height: 18px;
+    border: 2px solid #e2e8f0;
+    border-top-color: #005826;
+    border-radius: 50%;
+    animation: ldapSpin 0.7s linear infinite;
+}
+
+/* =============================================
+   MODERN DAFTAR USER TABLE STYLES
+   ============================================= */
+.user-management-card {
+    background: #ffffff;
+    border-radius: 18px;
+    padding: 24px;
+    border: 1px solid #f1f5f9;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.03);
+    margin-top: 28px;
+}
+
+.user-card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 16px;
+    margin-bottom: 20px;
+}
+
+.user-card-title-group {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.user-card-title {
+    font-family: 'Outfit', 'Plus Jakarta Sans', sans-serif;
+    font-size: 18px;
+    font-weight: 700;
+    color: #0f172a;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.user-count-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 10px;
+    border-radius: 999px;
+    background: #f0fdf4;
+    color: #15803d;
+    border: 1px solid #bbf7d0;
+    font-size: 12px;
+    font-weight: 700;
+    margin-left: 6px;
+}
+
+.user-card-sub {
+    font-size: 13px;
+    color: #64748b;
+}
+
+.user-filter-bar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.user-search-filter {
+    position: relative;
+    min-width: 220px;
+}
+
+.user-search-filter input {
+    width: 100%;
+    padding: 9px 12px 9px 34px;
+    font-size: 13px;
+    border-radius: 10px;
+    border: 1px solid #e2e8f0;
+    background: #f8fafc;
+    color: #1e293b;
+    outline: none;
+    transition: all 0.2s ease;
+}
+
+.user-search-filter input:focus {
+    background: #ffffff;
+    border-color: #005826;
+    box-shadow: 0 0 0 3px rgba(0, 88, 38, 0.1);
+}
+
+.user-search-filter .filter-icon {
+    position: absolute;
+    left: 11px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: #94a3b8;
+    font-size: 13px;
+}
+
+.user-role-filter-select {
+    padding: 9px 14px;
+    font-size: 13px;
+    border-radius: 10px;
+    border: 1px solid #e2e8f0;
+    background: #f8fafc;
+    color: #334155;
+    outline: none;
+    cursor: pointer;
+    font-weight: 600;
+}
+
+.user-role-filter-select:focus {
+    border-color: #005826;
+}
+
+/* ===== TABLE CONTAINER ===== */
+.modern-table-container {
+    width: 100%;
+    overflow-x: auto;
+    border-radius: 14px;
+    border: 1px solid #e2e8f0;
+    background: #ffffff;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.02);
+}
+
+.modern-user-table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    text-align: left;
+    font-size: 13.5px;
+}
+
+.modern-user-table thead th {
+    background: #005826 !important;
+    color: #ffffff !important;
+    font-weight: 700;
+    padding: 14px 18px;
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    border-bottom: 3px solid #d4af37;
+    white-space: nowrap;
+}
+
+.modern-user-table thead th:first-child {
+    border-top-left-radius: 12px;
+}
+
+.modern-user-table thead th:last-child {
+    border-top-right-radius: 12px;
+    text-align: center;
+}
+
+.modern-user-table tbody tr {
+    transition: all 0.2s ease;
+    border-bottom: 1px solid #f1f5f9;
+}
+
+.modern-user-table tbody tr:last-child td {
+    border-bottom: none;
+}
+
+.modern-user-table tbody tr:hover {
+    background-color: #f8fafc;
+}
+
+.modern-user-table tbody td {
+    padding: 14px 18px;
+    color: #334155;
+    vertical-align: middle;
+    border-bottom: 1px solid #f1f5f9;
+}
+
+/* User Identity Cell */
+.user-identity-cell {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.user-table-avatar {
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+    font-size: 13px;
+    flex-shrink: 0;
+    color: #ffffff;
+    overflow: hidden;
+}
+
+.user-table-avatar img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.user-table-avatar.avatar-superadmin {
+    background: linear-gradient(135deg, #7c3aed, #4f46e5);
+    box-shadow: 0 3px 8px rgba(124, 58, 237, 0.25);
+}
+
+.user-table-avatar.avatar-admin {
+    background: linear-gradient(135deg, #0284c7, #1d4ed8);
+    box-shadow: 0 3px 8px rgba(2, 132, 199, 0.25);
+}
+
+.user-table-avatar.avatar-user {
+    background: linear-gradient(135deg, #059669, #047857);
+    box-shadow: 0 3px 8px rgba(5, 150, 105, 0.25);
+}
+
+.user-name-text {
+    font-weight: 700;
+    color: #0f172a;
+    font-size: 14px;
+    line-height: 1.25;
+}
+
+.user-sub-email {
+    font-size: 12px;
+    color: #64748b;
+    margin-top: 2px;
+}
+
+/* Role Badges */
+.role-pill-modern {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 14px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+}
+
+.role-pill-modern.role-superadmin {
+    background: linear-gradient(135deg, #f5f3ff, #ede9fe);
+    color: #6d28d9;
+    border: 1px solid #ddd6fe;
+}
+
+.role-pill-modern.role-admin {
+    background: linear-gradient(135deg, #f0f9ff, #e0f2fe);
+    color: #0369a1;
+    border: 1px solid #bae6fd;
+}
+
+.role-pill-modern.role-user {
+    background: linear-gradient(135deg, #f0fdf4, #dcfce7);
+    color: #15803d;
+    border: 1px solid #bbf7d0;
+}
+
+.role-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+}
+
+.role-superadmin .role-dot { background: #7c3aed; }
+.role-admin .role-dot { background: #0284c7; }
+.role-user .role-dot { background: #16a34a; }
+
+/* Delete Action Button */
+.btn-delete-modern {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 7px 14px;
+    border-radius: 10px;
+    font-size: 12px;
+    font-weight: 600;
+    background: #fef2f2;
+    color: #dc2626;
+    border: 1px solid #fecaca;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    box-shadow: none;
+}
+
+.btn-delete-modern:hover:not(:disabled) {
+    background: #ef4444 !important;
+    color: #ffffff !important;
+    border-color: #ef4444 !important;
+    transform: translateY(-1px);
+    box-shadow: 0 4px 10px rgba(239, 68, 68, 0.25) !important;
+}
+
+.btn-delete-modern:disabled {
+    background: #f8fafc;
+    color: #94a3b8;
+    border-color: #e2e8f0;
+    cursor: not-allowed;
+    opacity: 0.7;
+}
+
+.protected-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 10px;
+    border-radius: 8px;
+    font-size: 11px;
+    font-weight: 600;
+    background: #f1f5f9;
+    color: #64748b;
+    border: 1px solid #e2e8f0;
+}
+
+/* Empty State Table */
+.empty-table-state {
+    padding: 40px 20px;
+    text-align: center;
+    color: #64748b;
+}
+
+.empty-table-state .empty-icon {
+    font-size: 36px;
+    color: #cbd5e1;
+    margin-bottom: 8px;
+}
+
+.empty-table-state p {
+    font-size: 14px;
+    font-weight: 600;
+    color: #475569;
+    margin: 0;
+}
+
+/* Responsive Table */
+@media (max-width: 768px) {
+    .user-card-header {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+    .user-filter-bar {
+        width: 100%;
+    }
+    .user-search-filter {
+        flex: 1;
+    }
+    .modern-user-table th, 
+    .modern-user-table td {
+        padding: 10px 12px;
+        font-size: 12.5px;
+    }
+}

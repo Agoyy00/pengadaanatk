@@ -129,6 +129,13 @@ export default function Riwayat() {
     });
   };
 
+  const STATUS_FILTER_OPTIONS = [
+    { value: 'all', label: 'Semua' },
+    { value: 'diajukan', label: 'Diajukan' },
+    { value: 'disetujui', label: 'Disetujui' },
+    { value: 'selesai', label: 'Selesai' },
+  ];
+
   const availableStatus = useMemo(() => {
     const statusSet = new Set();
     data.forEach((r) => {
@@ -389,8 +396,13 @@ export default function Riwayat() {
           Accept: "application/json",
         };
 
+        const tahunParams = selectedYears.length > 0
+          ? selectedYears.map(y => `tahun_akademik[]=${encodeURIComponent(y)}`).join('&')
+          : '';
+        const statusParams = statusFilter && statusFilter !== 'all' ? `status=${encodeURIComponent(statusFilter)}` : '';
+
         const [resRiwayat, resMaster] = await Promise.all([
-          fetch(`${API_BASE}/pengajuan?user_id=${userId}`, { headers }),
+          fetch(`${API_BASE}/pengajuan?user_id=${userId}${tahunParams ? '&' + tahunParams : ''}${statusParams ? '&' + statusParams : ''}`, { headers }),
           fetch(`${API_BASE}/barang`, { headers }),
         ]);
 
@@ -854,6 +866,111 @@ export default function Riwayat() {
               Semua pengajuan ATK yang pernah kamu lakukan.
             </div>
 
+            {/* ================= FILTER BAR (TABEL) ================= */}
+            <div className="chart-filter-bar" style={{ marginTop: 12, marginBottom: 0 }}>
+              <div className="filter-group" style={{ flex: 1, minWidth: "100%" }}>
+                <label>Tahun Akademik (Multi-Select untuk Komparasi)</label>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: "6px", marginTop: "6px" }}>
+                  <label
+                    onClick={() => setSelectedYears([])}
+                    style={{
+                      padding: "5px 10px", borderRadius: "16px", fontSize: "11px", cursor: "pointer",
+                      backgroundColor: selectedYears.length === 0 ? "#005826" : "#e2e8f0",
+                      color: selectedYears.length === 0 ? "#fff" : "#475569",
+                      fontWeight: selectedYears.length === 0 ? 700 : 500,
+                      border: selectedYears.length === 0 ? "2px solid #005826" : "2px solid #cbd5e1",
+                    }}
+                  >
+                    <input type="checkbox" checked={selectedYears.length === 0} onChange={() => setSelectedYears([])} style={{ display: "none" }} />
+                    Semua (5 Tahun Terakhir)
+                  </label>
+                  {recentAcademicYears.map((yr) => {
+                    const isSelected = selectedYears.includes(yr);
+                    return (
+                      <label
+                        key={`yr-${yr}`}
+                        onClick={() => toggleYear(yr)}
+                        style={{
+                          padding: "5px 10px", borderRadius: "16px", fontSize: "11px", cursor: "pointer",
+                          backgroundColor: isSelected ? "#005826" : "#e2e8f0",
+                          color: isSelected ? "#fff" : "#475569",
+                          fontWeight: isSelected ? 700 : 500,
+                          border: isSelected ? "2px solid #005826" : "2px solid #cbd5e1",
+                        }}
+                      >
+                        <input type="checkbox" checked={isSelected} onChange={() => toggleYear(yr)} style={{ display: "none" }} />
+                        {yr}
+                      </label>
+                    );
+                  })}
+                  <button
+                    onClick={() => setShowArchiveYears(!showArchiveYears)}
+                    style={{
+                      padding: "5px 10px", borderRadius: "16px", fontSize: "11px", cursor: "pointer",
+                      backgroundColor: showArchiveYears ? "#7c3aed" : "#2563eb",
+                      color: "#FFFFFF",
+                      fontWeight: 600, border: showArchiveYears ? "2px solid #7c3aed" : "2px solid #2563eb",
+                    }}
+                  >
+                    {showArchiveYears ? "Sembunyikan Arsip" : "+ Lihat Tahun Lampau..."}
+                  </button>
+                </div>
+                {showArchiveYears && (
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: "6px", marginTop: "8px", padding: "8px", backgroundColor: "#faf5ff", borderRadius: "8px" }}>
+                    {archiveAcademicYears.map((yr) => {
+                      const isSelected = selectedYears.includes(yr);
+                      return (
+                        <label
+                          key={`arch-${yr}`}
+                          onClick={() => toggleYear(yr)}
+                          style={{
+                            padding: "5px 10px", borderRadius: "16px", fontSize: "11px", cursor: "pointer",
+                            backgroundColor: isSelected ? "#7c3aed" : "#f1f5f9",
+                            color: isSelected ? "#fff" : "#64748b",
+                            fontWeight: isSelected ? 700 : 500,
+                            border: isSelected ? "2px solid #7c3aed" : "2px solid #e2e8f0",
+                          }}
+                        >
+                          <input type="checkbox" checked={isSelected} onChange={() => toggleYear(yr)} style={{ display: "none" }} />
+                          {yr}
+                        </label>
+                      );
+                    })}
+                  </div>
+                )}
+                {isComparisonMode && (
+                  <div style={{ marginTop: "6px", fontSize: "11px", fontWeight: 600, color: "#b45309", backgroundColor: "#fef3c7", padding: "4px 10px", borderRadius: "10px", display: "inline-block" }}>
+                    Mode Komparasi: {effectiveSelectedYears.length} Tahun Akademik
+                  </div>
+                )}
+              </div>
+              <div className="filter-group">
+                <label>Status</label>
+                <select
+                  value={statusFilter}
+                  onChange={(e) => setStatusFilter(e.target.value)}
+                >
+                  <option value="all">Semua Status</option>
+                  {STATUS_FILTER_OPTIONS.filter(s => s.value !== 'all').map((s) => (
+                    <option key={s.value} value={s.value}>{s.label}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="filter-actions">
+                <button
+                  type="button"
+                  className="btn-filter-reset"
+                  onClick={() => {
+                    setSelectedYears([]);
+                    setStatusFilter('all');
+                    setShowArchiveYears(false);
+                  }}
+                >
+                  Reset Filter
+                </button>
+              </div>
+            </div>
+
             {loading && <p className="loading-text">Sedang memuat data riwayat...</p>}
             {errorMsg && <p className="error-text">{errorMsg}</p>}
 
@@ -1069,82 +1186,6 @@ export default function Riwayat() {
 
             {/* ================= FILTER BAR ================= */}
             <div className="chart-filter-bar">
-              <div className="filter-group" style={{ flex: 1, minWidth: "100%" }}>
-                <label>Tahun Akademik (Multi-Select untuk Komparasi)</label>
-                <div style={{ display: "flex", flexWrap: "wrap", gap: "6px", marginTop: "6px" }}>
-                  <label
-                    onClick={() => setSelectedYears([])}
-                    style={{
-                      padding: "5px 10px", borderRadius: "16px", fontSize: "11px", cursor: "pointer",
-                      backgroundColor: selectedYears.length === 0 ? "#005826" : "#e2e8f0",
-                      color: selectedYears.length === 0 ? "#fff" : "#475569",
-                      fontWeight: selectedYears.length === 0 ? 700 : 500,
-                      border: selectedYears.length === 0 ? "2px solid #005826" : "2px solid #cbd5e1",
-                    }}
-                  >
-                    <input type="checkbox" checked={selectedYears.length === 0} onChange={() => setSelectedYears([])} style={{ display: "none" }} />
-                    Semua (5 Tahun Terakhir)
-                  </label>
-                  {recentAcademicYears.map((yr) => {
-                    const isSelected = selectedYears.includes(yr);
-                    return (
-                      <label
-                        key={`yr-${yr}`}
-                        onClick={() => toggleYear(yr)}
-                        style={{
-                          padding: "5px 10px", borderRadius: "16px", fontSize: "11px", cursor: "pointer",
-                          backgroundColor: isSelected ? "#005826" : "#e2e8f0",
-                          color: isSelected ? "#fff" : "#475569",
-                          fontWeight: isSelected ? 700 : 500,
-                          border: isSelected ? "2px solid #005826" : "2px solid #cbd5e1",
-                        }}
-                      >
-                        <input type="checkbox" checked={isSelected} onChange={() => toggleYear(yr)} style={{ display: "none" }} />
-                        {yr}
-                      </label>
-                    );
-                  })}
-                  <button
-                    onClick={() => setShowArchiveYears(!showArchiveYears)}
-                    style={{
-                      padding: "5px 10px", borderRadius: "16px", fontSize: "11px", cursor: "pointer",
-                      backgroundColor: showArchiveYears ? "#7c3aed" : "#2563eb",
-                      color: "#FFFFFF",
-                      fontWeight: 600, border: showArchiveYears ? "2px solid #7c3aed" : "2px solid #2563eb",
-                    }}
-                  >
-                    {showArchiveYears ? "Sembunyikan Arsip" : "+ Lihat Tahun Lampau..."}
-                  </button>
-                </div>
-                {showArchiveYears && (
-                  <div style={{ display: "flex", flexWrap: "wrap", gap: "6px", marginTop: "8px", padding: "8px", backgroundColor: "#faf5ff", borderRadius: "8px" }}>
-                    {archiveAcademicYears.map((yr) => {
-                      const isSelected = selectedYears.includes(yr);
-                      return (
-                        <label
-                          key={`arch-${yr}`}
-                          onClick={() => toggleYear(yr)}
-                          style={{
-                            padding: "5px 10px", borderRadius: "16px", fontSize: "11px", cursor: "pointer",
-                            backgroundColor: isSelected ? "#7c3aed" : "#f1f5f9",
-                            color: isSelected ? "#fff" : "#64748b",
-                            fontWeight: isSelected ? 700 : 500,
-                            border: isSelected ? "2px solid #7c3aed" : "2px solid #e2e8f0",
-                          }}
-                        >
-                          <input type="checkbox" checked={isSelected} onChange={() => toggleYear(yr)} style={{ display: "none" }} />
-                          {yr}
-                        </label>
-                      );
-                    })}
-                  </div>
-                )}
-                {isComparisonMode && (
-                  <div style={{ marginTop: "6px", fontSize: "11px", fontWeight: 600, color: "#b45309", backgroundColor: "#fef3c7", padding: "4px 10px", borderRadius: "10px", display: "inline-block" }}>
-                    Mode Komparasi: {effectiveSelectedYears.length} Tahun Akademik
-                  </div>
-                )}
-              </div>
               <div className="filter-group">
                 <label>Status</label>
                 <select
@@ -1152,8 +1193,8 @@ export default function Riwayat() {
                   onChange={(e) => setStatusFilter(e.target.value)}
                 >
                   <option value="all">Semua Status</option>
-                  {availableStatus.map((s) => (
-                    <option key={s} value={s}>{s}</option>
+                  {STATUS_FILTER_OPTIONS.filter(s => s.value !== 'all').map((s) => (
+                    <option key={s.value} value={s.value}>{s.label}</option>
                   ))}
                 </select>
               </div>
@@ -1162,9 +1203,7 @@ export default function Riwayat() {
                   type="button"
                   className="btn-filter-reset"
                   onClick={() => {
-                    setSelectedYears([]);
                     setStatusFilter('all');
-                    setShowArchiveYears(false);
                   }}
                 >
                   Reset Filter
@@ -1195,13 +1234,22 @@ export default function Riwayat() {
                   <div className="stat-desc">Unit ATK disetujui</div>
                 </div>
                 <div className="stat-card stat-amber">
-                  <div className="stat-label">Rasio Efisiensi / Persetujuan</div>
- <div className="stat-value">
-                    {chartData.summary.total_qty_diajukan > 0
-                      ? Math.round((chartData.summary.total_qty_disetujui / chartData.summary.total_qty_diajukan) * 100)
-                      : 0}%
+                  <div className="stat-label">Rasio Penekanan Pengadaan</div>
+                  <div className="stat-value" title={
+                    chartData.summary.rasio_penekanan_status === 'new_user'
+                      ? 'Belum ada data historis untuk perhitungan.'
+                      : `Rerata historis: ${chartData.summary.rerata_historis_qty} unit per tahun`
+                  }>
+                    {chartData.summary.rasio_penekanan !== null && chartData.summary.rasio_penekanan !== undefined
+                      ? `${chartData.summary.rasio_penekanan > 0 ? '+' : ''}${chartData.summary.rasio_penekanan.toFixed(1)}%`
+                      : (chartData.summary.rasio_penekanan_status === 'new_user' ? 'N/A' : '0.0%')}
                   </div>
-                  <div className="stat-desc">Indikator penekanan ATK</div>
+                  <div className="stat-desc">
+                    {chartData.summary.rasio_penekanan_status === 'positive' && 'Efisiensi: pengajuan di bawah rata-rata historis'}
+                    {chartData.summary.rasio_penekanan_status === 'negative' && 'Pengajuan melampaui baseline historis'}
+                    {chartData.summary.rasio_penekanan_status === 'neutral' && 'Pengajuan sama dengan rata-rata historis'}
+                    {chartData.summary.rasio_penekanan_status === 'new_user' && 'Belum ada data historis'}
+                  </div>
                 </div>
               </div>
             )}

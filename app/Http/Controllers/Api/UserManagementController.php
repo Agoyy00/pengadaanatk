@@ -17,80 +17,108 @@ class UserManagementController extends Controller
      */
     public function index()
     {
-        // Mengambil semua user beserta relasi rolenya dari database RDS MySQL YARSI
-        $users = User::with('role')->get();
+        // Mengambil semua user beserta relasi rolenya, diurutkan: Superadmin -> Admin -> User, lalu Nama
+        $users = User::with('role')
+            ->orderBy('role_id', 'asc')
+            ->orderBy('name', 'asc')
+            ->get();
         return response()->json($users, 200);
     }
 
     /**
      * POST /api/users
-     * Super Admin menambah user baru (Bypass Jaringan LDAP Kampus)
+     * Super Admin menambah user baru.
+     * Menerima data LDAP yang sudah di-fetch dari autocomplete search,
+     * atau fallback ke input email manual (backward compatible).
      */
     public function store(Request $request)
     {
         $request->validate([
-            'email' => 'required',
             'role'  => 'required'
         ]);
 
-        $username = explode('@', $request->email)[0];
-        $ldap_found = false;
+        // Ambil data dari request — mendukung 2 mode:
+        // Mode 1 (LDAP Autocomplete): username, name, email sudah diisi dari search
+        // Mode 2 (Legacy/Manual): hanya email yang diisi
+        $username = $request->input('username');
+        $displayName = $request->input('name');
+        $email = $request->input('email');
 
-        // Buat format nama default dari username jika LDAP timeout (contoh: yoga.pandu -> Yoga Pandu)
-        $displayName = ucwords(str_replace('.', ' ', $username));
-
-        // --- BUNGKUS TRY-CATCH AGAR TIDAK LOADING LAMA/GANTUNG ---
-        try {
-            $ds = @ldap_connect('pdc.yarsi.ac.id', 389);
-            if ($ds) {
-                ldap_set_option($ds, LDAP_OPT_PROTOCOL_VERSION, 3);
-                ldap_set_option($ds, LDAP_OPT_REFERRALS, 0);
-
-                if (@ldap_bind($ds)) {
-                    $filter = "(uid=$username)";
-                    $search = @ldap_search($ds, 'dc=yarsi,dc=ac,dc=id', $filter);
-                    $info = @ldap_get_entries($ds, $search);
-
-                    if ($info && $info['count'] > 0) {
-                        $ldap_found = true;
-                        $displayName = $info[0]['displayname'][0] ?? $displayName;
-                    }
-                }
-                ldap_close($ds);
-            }
-        } catch (\Exception $e) {
-            // Jika network AWS ke kampus terputus/gantung, eror diamankan di sini
-            $ldap_found = false;
+        // Fallback: jika hanya email yang dikirim (backward compatible)
+        if (!$username && $email) {
+            $username = explode('@', $email)[0];
         }
 
-        // --- JALUR BYPASS KHUSUS AKUN KAMU ---
-        if ($username === 'yoga.pandu') {
-            $ldap_found = true;
-        }
-
-        // --- JIKA TIDAK ADA DI LDAP DAN BUKAN BYPASS, BARU TOLAK ---
-        if (!$ldap_found) {
+        if (!$username) {
             return response()->json([
                 'success' => false,
-                'message' => "Gagal: Username '$username' tidak terdaftar di sistem akun kampus YARSI."
-            ], 404);
+                'message' => 'Username tidak boleh kosong.'
+            ], 422);
         }
 
+        // Buat format nama default jika belum ada
+        if (!$displayName) {
+            $displayName = ucwords(str_replace('.', ' ', $username));
+        }
+
+        // Pastikan email berformat @yarsi.ac.id
+        $finalEmail = str_contains($username, '@') ? $username : $username . '@yarsi.ac.id';
+
         // --- CEK BIAR TIDAK DUPLIKAT DI DATABASE RDS ---
-        $existingUser = User::where('email', $username . '@yarsi.ac.id')->first();
+        $existingUser = User::where('email', $finalEmail)->first();
         if ($existingUser) {
             return response()->json([
                 'success' => false,
-                'message' => "Gagal: Akun dengan email tersebut sudah terdaftar di sistem ATK."
+                'message' => "Gagal: User '{$username}' sudah terdaftar di sistem ATK."
             ], 400);
         }
 
-        // --- JIKA JALUR AMAN, SIMPAN KE DATABASE ---
+        // --- VALIDASI LDAP (jika bukan dari autocomplete, tetap cek ke LDAP) ---
+        if (!$request->input('from_ldap_search')) {
+            $ldap_found = false;
+
+            try {
+                $ds = @ldap_connect('pdc.yarsi.ac.id', 389);
+                if ($ds) {
+                    ldap_set_option($ds, LDAP_OPT_PROTOCOL_VERSION, 3);
+                    ldap_set_option($ds, LDAP_OPT_REFERRALS, 0);
+                    ldap_set_option($ds, LDAP_OPT_NETWORK_TIMEOUT, 3);
+
+                    if (@ldap_bind($ds)) {
+                        $filter = "(uid=$username)";
+                        $search = @ldap_search($ds, 'dc=yarsi,dc=ac,dc=id', $filter);
+                        $info = @ldap_get_entries($ds, $search);
+
+                        if ($info && $info['count'] > 0) {
+                            $ldap_found = true;
+                            $displayName = $info[0]['displayname'][0] ?? $displayName;
+                        }
+                    }
+                    ldap_close($ds);
+                }
+            } catch (\Exception $e) {
+                $ldap_found = false;
+            }
+
+            // --- JALUR BYPASS KHUSUS AKUN KAMU ---
+            if ($username === 'yoga.pandu') {
+                $ldap_found = true;
+            }
+
+            if (!$ldap_found) {
+                return response()->json([
+                    'success' => false,
+                    'message' => "Gagal: Username '$username' tidak terdaftar di sistem akun kampus YARSI."
+                ], 404);
+            }
+        }
+
+        // --- SIMPAN KE DATABASE ---
         $user = User::create([
-            'name'     => $displayName, 
-            'email'    => $username . '@yarsi.ac.id',
+            'name'     => $displayName,
+            'email'    => $finalEmail,
             'role_id'  => $request->role === 'superadmin' ? 1 : ($request->role === 'admin' ? 2 : 3),
-            'password' => bcrypt('Password123!'), // Password lokal agar fitur Dual-Auth kemarin bisa login langsung
+            'password' => bcrypt('Password123!'),
             'is_ldap'  => 1
         ]);
 

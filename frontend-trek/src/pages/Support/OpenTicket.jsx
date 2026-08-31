@@ -10,7 +10,8 @@ export default function OpenTicket() {
   const [subject, setSubject] = useState("");
   const [priority, setPriority] = useState("medium");
   const [message, setMessage] = useState("");
-  const [files, setFiles] = useState([]);
+  const [attachment, setAttachment] = useState(null);
+  const [attachmentPreview, setAttachmentPreview] = useState(null);
 
   // UI & Validation State
   const [touched, setTouched] = useState({});
@@ -100,42 +101,29 @@ export default function OpenTicket() {
     "image/jpeg",
     "image/jpg",
     "image/png",
-    "application/pdf",
-    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "image/webp",
   ];
-  const ALLOWED_EXTENSIONS = [".jpg", ".jpeg", ".png", ".pdf", ".docx"];
-  const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB
-  const MAX_FILES = 5;
+  const ALLOWED_EXTENSIONS = [".jpg", ".jpeg", ".png", ".webp"];
+  const MAX_FILE_SIZE = 2 * 1024 * 1024; // 2MB
 
-  const validateAndAddFiles = (newFiles) => {
+  const validateAndSetFile = (file) => {
     setFileError("");
-    const fileList = Array.from(newFiles);
 
-    if (files.length + fileList.length > MAX_FILES) {
-      setFileError(`Maksimal ${MAX_FILES} file yang dapat diunggah.`);
+    const ext = "." + file.name.split(".").pop().toLowerCase();
+    const isValidType = ALLOWED_TYPES.includes(file.type) || ALLOWED_EXTENSIONS.includes(ext);
+
+    if (!isValidType) {
+      setFileError(`File "${file.name}" tidak didukung. Gunakan format JPG, PNG, atau WEBP.`);
       return;
     }
 
-    const validFiles = [];
-
-    for (let file of fileList) {
-      const ext = "." + file.name.split(".").pop().toLowerCase();
-      const isValidType = ALLOWED_TYPES.includes(file.type) || ALLOWED_EXTENSIONS.includes(ext);
-
-      if (!isValidType) {
-        setFileError(`File "${file.name}" tidak didukung. Gunakan format JPG, PNG, PDF, atau DOCX.`);
-        return;
-      }
-
-      if (file.size > MAX_FILE_SIZE) {
-        setFileError(`File "${file.name}" melebihi ukuran batas 10MB.`);
-        return;
-      }
-
-      validFiles.push(file);
+    if (file.size > MAX_FILE_SIZE) {
+      setFileError(`File "${file.name}" melebihi ukuran batas 2MB.`);
+      return;
     }
 
-    setFiles((prev) => [...prev, ...validFiles]);
+    setAttachment(file);
+    setAttachmentPreview(URL.createObjectURL(file));
   };
 
   const handleDragOver = (e) => {
@@ -152,18 +140,20 @@ export default function OpenTicket() {
     e.preventDefault();
     setIsDragging(false);
     if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-      validateAndAddFiles(e.dataTransfer.files);
+      validateAndSetFile(e.dataTransfer.files[0]);
     }
   };
 
   const handleFileSelect = (e) => {
     if (e.target.files && e.target.files.length > 0) {
-      validateAndAddFiles(e.target.files);
+      validateAndSetFile(e.target.files[0]);
     }
   };
 
-  const handleRemoveFile = (index) => {
-    setFiles((prev) => prev.filter((_, i) => i !== index));
+  const handleRemoveFile = () => {
+    if (attachmentPreview) URL.revokeObjectURL(attachmentPreview);
+    setAttachment(null);
+    setAttachmentPreview(null);
     setFileError("");
   };
 
@@ -171,17 +161,6 @@ export default function OpenTicket() {
     if (bytes < 1024) return bytes + " B";
     if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + " KB";
     return (bytes / (1024 * 1024)).toFixed(1) + " MB";
-  };
-
-  const getFileBadge = (file) => {
-    const ext = file.name.split(".").pop().toLowerCase();
-    if (["jpg", "jpeg", "png"].includes(ext)) {
-      return { label: ext.toUpperCase(), bg: "#e0f2fe", color: "#0284c7" };
-    }
-    if (ext === "pdf") {
-      return { label: "PDF", bg: "#fee2e2", color: "#dc2626" };
-    }
-    return { label: "DOCX", bg: "#dbeafe", color: "#2563eb" };
   };
 
   // Submit Handler
@@ -207,10 +186,7 @@ export default function OpenTicket() {
       formData.append("subject", subject.trim());
       formData.append("priority", priority);
       formData.append("message", message.trim());
-
-      files.forEach((f) => {
-        formData.append("attachments[]", f);
-      });
+      if (attachment) formData.append("attachment", attachment);
 
       const res = await fetch(`${API_BASE}/support-tickets`, {
         method: "POST",
@@ -234,7 +210,7 @@ export default function OpenTicket() {
           subject: subject.trim(),
           priority,
           status: "open",
-          fileCount: files.length,
+          fileCount: attachment ? 1 : 0,
           created_at: new Date().toISOString(),
         });
       } else {
@@ -267,7 +243,7 @@ export default function OpenTicket() {
           subject: subject.trim(),
           priority,
           status: "open",
-          fileCount: files.length,
+          fileCount: attachment ? 1 : 0,
           created_at: new Date().toISOString(),
         });
       }
@@ -283,7 +259,9 @@ export default function OpenTicket() {
     setSubject("");
     setPriority("medium");
     setMessage("");
-    setFiles([]);
+    if (attachmentPreview) URL.revokeObjectURL(attachmentPreview);
+    setAttachment(null);
+    setAttachmentPreview(null);
     setTouched({});
     setFileError("");
     setCreatedTicket(null);
@@ -416,11 +394,11 @@ export default function OpenTicket() {
               </span>
             </div>
 
-            {files.length > 0 && (
+            {attachment && (
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                 <span style={{ fontSize: 13, fontWeight: 600, color: "#64748b" }}>Lampiran</span>
                 <span style={{ fontSize: 13, fontWeight: 700, color: "#334155" }}>
-                  📎 {files.length} File Terlampir
+                  📎 1 Gambar Terlampir
                 </span>
               </div>
             )}
@@ -805,38 +783,81 @@ export default function OpenTicket() {
             <input
               ref={fileInputRef}
               type="file"
-              multiple
-              accept=".jpg,.jpeg,.png,.pdf,.docx"
+              accept=".jpg,.jpeg,.jpeg,.png,.webp"
               onChange={handleFileSelect}
               style={{ display: "none" }}
             />
 
-            {/* Cloud Icon Circle */}
-            <div
-              style={{
-                width: 48,
-                height: 48,
-                borderRadius: "50%",
-                background: "#e0f2fe",
-                color: "#0284c7",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                margin: "0 auto 12px auto",
-                boxShadow: "0 4px 12px rgba(2, 132, 199, 0.15)",
-              }}
-            >
-              <svg width="24" height="24" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
-              </svg>
-            </div>
+            {attachmentPreview ? (
+              <div style={{ position: "relative", display: "inline-block" }}>
+                <img
+                  src={attachmentPreview}
+                  alt="Preview"
+                  style={{
+                    maxWidth: 200,
+                    maxHeight: 200,
+                    borderRadius: 12,
+                    border: "1px solid #e2e8f0",
+                    objectFit: "cover",
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleRemoveFile();
+                  }}
+                  style={{
+                    position: "absolute",
+                    top: -10,
+                    right: -10,
+                    background: "#ef4444",
+                    color: "#fff",
+                    border: "none",
+                    borderRadius: "50%",
+                    width: 28,
+                    height: 28,
+                    cursor: "pointer",
+                    fontSize: 14,
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    boxShadow: "0 2px 6px rgba(239, 68, 68, 0.3)",
+                  }}
+                >
+                  ✕
+                </button>
+              </div>
+            ) : (
+              <>
+                {/* Cloud Icon Circle */}
+                <div
+                  style={{
+                    width: 48,
+                    height: 48,
+                    borderRadius: "50%",
+                    background: "#e0f2fe",
+                    color: "#0284c7",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    margin: "0 auto 12px auto",
+                    boxShadow: "0 4px 12px rgba(2, 132, 199, 0.15)",
+                  }}
+                >
+                  <svg width="24" height="24" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+                  </svg>
+                </div>
 
-            <div style={{ fontSize: 14.5, fontWeight: 700, color: "#0f172a", marginBottom: 4 }}>
-              Klik atau geser file ke sini untuk mengunggah
-            </div>
-            <div style={{ fontSize: 12.5, color: "#64748b" }}>
-              Format yang didukung: <strong>JPG, PNG, PDF, DOCX</strong> (Maks. 10MB per file, Maks. 5 file)
-            </div>
+                <div style={{ fontSize: 14.5, fontWeight: 700, color: "#0f172a", marginBottom: 4 }}>
+                  Klik atau geser gambar ke sini untuk mengunggah
+                </div>
+                <div style={{ fontSize: 12.5, color: "#64748b" }}>
+                  Format yang didukung: <strong>JPG, PNG, WEBP</strong> (Maks. 2MB)
+                </div>
+              </>
+            )}
           </div>
 
           {/* File Error Alert */}
@@ -846,91 +867,12 @@ export default function OpenTicket() {
             </div>
           )}
 
-          {/* Uploaded Files List */}
-          {files.length > 0 && (
-            <div style={{ marginTop: 16, display: "flex", flexDirection: "column", gap: 10 }}>
-              {files.map((file, idx) => {
-                const badge = getFileBadge(file);
-                return (
-                  <div
-                    key={idx}
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "space-between",
-                      padding: "12px 16px",
-                      borderRadius: 12,
-                      background: "#ffffff",
-                      border: "1px solid #e2e8f0",
-                      boxShadow: "0 2px 6px rgba(15, 23, 42, 0.03)",
-                    }}
-                  >
-                    <div style={{ display: "flex", alignItems: "center", gap: 12, overflow: "hidden" }}>
-                      <span
-                        style={{
-                          fontSize: 10.5,
-                          fontWeight: 800,
-                          padding: "4px 8px",
-                          borderRadius: 6,
-                          background: badge.bg,
-                          color: badge.color,
-                          letterSpacing: 0.5,
-                          flexShrink: 0,
-                        }}
-                      >
-                        {badge.label}
-                      </span>
-
-                      <div style={{ overflow: "hidden" }}>
-                        <div
-                          style={{
-                            fontSize: 13.5,
-                            fontWeight: 600,
-                            color: "#0f172a",
-                            whiteSpace: "nowrap",
-                            overflow: "hidden",
-                            textOverflow: "ellipsis",
-                            maxWidth: 380,
-                          }}
-                        >
-                          {file.name}
-                        </div>
-                        <div style={{ fontSize: 12, color: "#64748b" }}>{formatFileSize(file.size)}</div>
-                      </div>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveFile(idx)}
-                      style={{
-                        background: "transparent",
-                        border: "none",
-                        color: "#94a3b8",
-                        cursor: "pointer",
-                        padding: 6,
-                        borderRadius: 6,
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        transition: "all 0.2s ease",
-                      }}
-                      onMouseEnter={(e) => {
-                        e.currentTarget.style.color = "#ef4444";
-                        e.currentTarget.style.background = "#fee2e2";
-                      }}
-                      onMouseLeave={(e) => {
-                        e.currentTarget.style.color = "#94a3b8";
-                        e.currentTarget.style.background = "transparent";
-                      }}
-                      title="Hapus file"
-                    >
-                      <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
-                      </svg>
-                    </button>
-                  </div>
-                );
-              })}
+          {/* File Info */}
+          {attachment && !fileError && (
+            <div style={{ marginTop: 10, fontSize: 12, color: "#64748b", display: "flex", alignItems: "center", gap: 6 }}>
+              <span>📎</span>
+              <span style={{ fontWeight: 600, color: "#334155" }}>{attachment.name}</span>
+              <span>({formatFileSize(attachment.size)})</span>
             </div>
           )}
         </div>

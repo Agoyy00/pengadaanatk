@@ -8,6 +8,7 @@ use App\Models\SupportTicket;
 use App\Models\SupportTicketReply;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Storage;
 
 class SupportTicketController extends Controller
 {
@@ -65,14 +66,35 @@ class SupportTicketController extends Controller
         $validated = $request->validate([
             'subject' => 'required|string|max:255',
             'priority' => 'required|in:low,medium,high',
-            'message' => 'required|string',
+            'message' => 'nullable|string',
+            'attachment' => 'nullable|file|mimes:jpeg,jpg,png,webp|max:2048',
         ]);
+
+        if (empty($validated['message']) && !$request->hasFile('attachment')) {
+            return response()->json(['success' => false, 'message' => 'Pesan atau gambar harus diisi.'], 400);
+        }
+
+        $attachmentUrl = null;
+
+        if ($request->hasFile('attachment')) {
+            $file = $request->file('attachment');
+            $filename = time() . '_' . uniqid() . '.' . $file->getClientOriginalExtension();
+
+            Storage::disk('public')->putFileAs(
+                'tickets/attachments',
+                $file,
+                $filename
+            );
+
+            $attachmentUrl = '/storage/tickets/attachments/' . $filename;
+        }
 
         $ticket = SupportTicket::create([
             'user_id' => Auth::id(),
             'subject' => $validated['subject'],
             'priority' => $validated['priority'],
-            'message' => $validated['message'],
+            'message' => $validated['message'] ?? '',
+            'attachment_url' => $attachmentUrl,
             'status' => 'open',
         ]);
 
@@ -216,8 +238,13 @@ class SupportTicketController extends Controller
         }
 
         $validated = $request->validate([
-            'message' => 'required|string',
+            'message' => 'nullable|string',
+            'attachment' => 'nullable|file|mimes:jpeg,jpg,png,webp|max:2048',
         ]);
+
+        if (empty($validated['message']) && !$request->hasFile('attachment')) {
+            return response()->json(['success' => false, 'message' => 'Pesan atau gambar harus diisi.'], 400);
+        }
 
         $activeRole = strtolower($request->header('X-Active-Role', ''));
         $isViewingAsAdmin = $activeRole === 'admin' || $activeRole === 'superadmin';
@@ -226,10 +253,24 @@ class SupportTicketController extends Controller
             $isViewingAsAdmin = $user->isAdmin() || $user->isSuperAdmin();
         }
 
+        $attachmentUrl = null;
+        if ($request->hasFile('attachment')) {
+            $file = $request->file('attachment');
+            $filename = time() . '_' . uniqid() . '.' . $file->getClientOriginalExtension();
+
+            Storage::disk('public')->putFileAs(
+                'tickets/attachments',
+                $file,
+                $filename
+            );
+            $attachmentUrl = '/storage/tickets/attachments/' . $filename;
+        }
+
         $reply = SupportTicketReply::create([
             'ticket_id' => $ticket->id,
             'user_id' => $user->id,
-            'message' => $validated['message'],
+            'message' => $validated['message'] ?? '',
+            'attachment_url' => $attachmentUrl,
             'sender_type' => $isViewingAsAdmin ? 'admin' : 'user',
         ]);
 

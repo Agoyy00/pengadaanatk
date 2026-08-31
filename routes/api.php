@@ -18,6 +18,8 @@ use App\Http\Controllers\Api\StockOpnameController;
 use App\Http\Controllers\Api\Superadmin\PengajuanPdfSuperadminController;
 use App\Http\Controllers\Api\OptionController;
 use App\Http\Controllers\Api\AnnouncementController;
+use App\Http\Controllers\Api\LdapSearchController;
+use App\Http\Controllers\Api\Superadmin\DashboardSuperadminController;
 /*
 |--------------------------------------------------------------------------
 | Auth
@@ -33,6 +35,34 @@ use App\Http\Controllers\Api\PengambilanBarangController;
 Route::post('/login', [AuthController::class, 'login']);
 
 Route::get('/periode/active', [PeriodeController::class, 'active']);
+
+/*
+|--------------------------------------------------------------------------
+| Public Storage Files (Serves images/attachments directly from storage)
+|--------------------------------------------------------------------------
+*/
+Route::get('/storage/{path}', function ($path) {
+    if (str_contains($path, '..')) {
+        abort(400, 'Invalid path');
+    }
+
+    // 1. Check in storage/app/public/ (standard Laravel storage)
+    if (\Illuminate\Support\Facades\Storage::disk('public')->exists($path)) {
+        return response()->file(\Illuminate\Support\Facades\Storage::disk('public')->path($path));
+    }
+
+    // 2. Check in public/storage/
+    if (file_exists(public_path('storage/' . $path))) {
+        return response()->file(public_path('storage/' . $path));
+    }
+
+    // 3. Check in public/
+    if (file_exists(public_path($path))) {
+        return response()->file(public_path($path));
+    }
+
+    abort(404, 'File not found');
+})->where('path', '.*');
 
 /*
 |--------------------------------------------------------------------------
@@ -54,6 +84,11 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/users', [UserManagementController::class, 'store']);
     Route::delete('/users/{user}', [UserManagementController::class, 'destroy']);
     Route::post('/users/{user}/reset-unit', [UserManagementController::class, 'resetUnit']);
+
+    /*
+    | LDAP Search (Autocomplete untuk Tambah User)
+    */
+    Route::get('/ldap/search-users', [LdapSearchController::class, 'searchUsers']);
 
     /*
     | Barang & Satuan
@@ -124,11 +159,12 @@ Route::middleware('auth:sanctum')->group(function () {
         [PengajuanAdminPdfController::class, 'adminPdf']
     );
 
-    // ===== PDF SUPERADMIN (approval) =====
+    // ===== PDF SUPERADMIN & DASHBOARD STATS =====
     Route::prefix('superadmin')
     ->middleware('auth:sanctum')
     ->group(function () {
 
+        Route::get('/dashboard-summary', [DashboardSuperadminController::class, 'summary']);
         Route::get('/pengajuan/pdf/{pengajuan}',
             [PengajuanPdfSuperadminController::class, 'download']
         );

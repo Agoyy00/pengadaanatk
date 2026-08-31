@@ -72,6 +72,15 @@ class PengajuanController extends Controller
             $query->where('unit', $request->unit);
         }
 
+        // Filter Tahun Akademik
+        if ($request->filled('tahun_akademik') && $request->tahun_akademik !== 'all') {
+            if (is_array($request->tahun_akademik)) {
+                $query->whereIn('tahun_akademik', $request->tahun_akademik);
+            } else {
+                $query->where('tahun_akademik', $request->tahun_akademik);
+            }
+        }
+
         // Filter Rentang Tanggal
         if ($request->filled('start_date') && $request->filled('end_date')) {
             $query->whereBetween('created_at', [$request->start_date . ' 00:00:00', $request->end_date . ' 23:59:59']);
@@ -762,16 +771,56 @@ class PengajuanController extends Controller
         $tahunList = array_keys($trenMap);
         sort($tahunList);
 
+        // =========================================================================
+        // Perhitungan Baseline Historis & Rasio Penekanan Pengadaan ATK (Modul 8)
+        // Formula: Rasio Penekanan (%) = (1 - (Total Barang Diajukan / Rerata Historis)) * 100%
+        // =========================================================================
+        $allUserPengajuans = Pengajuan::where('user_id', $userId)
+            ->with('items')
+            ->get();
+
+        $historicalYearGroups = [];
+        $allHistoricalQty = 0;
+        $totalHistoricalSubmissions = $allUserPengajuans->count();
+
+        foreach ($allUserPengajuans as $hp) {
+            $hYear = $hp->tahun_akademik ?: 'other';
+            $hQty = (int) $hp->items->sum('jumlah_diajukan');
+            $allHistoricalQty += $hQty;
+            if (!isset($historicalYearGroups[$hYear])) {
+                $historicalYearGroups[$hYear] = 0;
+            }
+            $historicalYearGroups[$hYear] += $hQty;
+        }
+
+        $totalHistoricalYears = count($historicalYearGroups);
+        $rerataHistorisQty = $totalHistoricalYears > 0 
+            ? round($allHistoricalQty / $totalHistoricalYears, 1) 
+            : 0;
+
+        $rasioPenekanan = null;
+        $rasioPenekananStatus = 'new_user';
+
+        if ($rerataHistorisQty > 0) {
+            $rasioPenekanan = round((1 - ($totalQtyDiajukan / $rerataHistorisQty)) * 100, 1);
+            if ($rasioPenekanan > 0) {
+                $rasioPenekananStatus = 'positive';
+            } elseif ($rasioPenekanan < 0) {
+                $rasioPenekananStatus = 'negative';
+            } else {
+                $rasioPenekananStatus = 'neutral';
+            }
+        }
+
         return response()->json([
             'success' => true,
             'filters' => [
                 'tahun_list' => $tahunList,
                 'status_list' => [
-                    ['value' => 'all', 'label' => 'Semua Status'],
+                    ['value' => 'all', 'label' => 'Semua'],
                     ['value' => 'diajukan', 'label' => 'Diajukan'],
-                    ['value' => 'diverifikasi_admin', 'label' => 'Diverifikasi Admin'],
                     ['value' => 'disetujui', 'label' => 'Disetujui'],
-                    ['value' => 'ditolak_admin', 'label' => 'Ditolak Admin'],
+                    ['value' => 'selesai', 'label' => 'Selesai'],
                 ],
             ],
             'summary' => [
@@ -781,6 +830,11 @@ class PengajuanController extends Controller
                 'total_qty_diajukan' => $totalQtyDiajukan,
                 'total_qty_disetujui' => $totalQtyDisetujui,
                 'selisih_nilai' => $totalNilaiDisetujui - $totalNilaiDiajukan,
+                'rerata_historis_qty' => $rerataHistorisQty,
+                'total_historical_years' => $totalHistoricalYears,
+                'total_historical_submissions' => $totalHistoricalSubmissions,
+                'rasio_penekanan' => $rasioPenekanan,
+                'rasio_penekanan_status' => $rasioPenekananStatus,
             ],
             'tren_tahun' => $trenData,
             'perbandingan_barang' => $perbandinganData,

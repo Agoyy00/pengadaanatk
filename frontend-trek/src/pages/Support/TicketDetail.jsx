@@ -3,7 +3,25 @@ import { useNavigate, useParams } from "react-router-dom";
 import Swal from "sweetalert2";
 
 const API_BASE = import.meta.env.VITE_API_BASE;
+const BACKEND_BASE = import.meta.env.VITE_API_BASE; // Same pattern as Pengajuan.jsx (includes /api)
 const token = localStorage.getItem("token");
+
+// Resolve attachment URL: prepend backend base if path is relative
+// Pattern sama dengan Daftar Barang ATK (Pengajuan.jsx) yang sudah work di production
+const resolveAttachmentUrl = (url) => {
+  if (!url) return null;
+  if (url.startsWith("http://") || url.startsWith("https://")) return url;
+  
+  let path = url.trim();
+  // Pastikan path diawali dengan /storage/
+  if (!path.startsWith("/storage/") && !path.startsWith("storage/")) {
+    path = path.startsWith("/") ? `/storage${path}` : `/storage/${path}`;
+  } else if (!path.startsWith("/")) {
+    path = `/${path}`;
+  }
+  
+  return `${BACKEND_BASE}${path}`;
+};
 
 const PRIORITY_CONFIG = {
   low: { label: "Low", bg: "#dcfce7", color: "#16a34a", border: "#bbf7d0" },
@@ -29,6 +47,9 @@ export default function TicketDetail() {
   const [adminMessage, setAdminMessage] = useState("");
   const [updating, setUpdating] = useState(false);
   const [sendingReply, setSendingReply] = useState(false);
+  const [replyAttachment, setReplyAttachment] = useState(null);
+  const [replyAttachmentPreview, setReplyAttachmentPreview] = useState(null);
+  const [lightboxImage, setLightboxImage] = useState(null);
   const repliesEndRef = useRef(null);
 
   const currentUser = JSON.parse(localStorage.getItem("user") || "{}");
@@ -149,22 +170,26 @@ export default function TicketDetail() {
   const handleSendReply = async (e) => {
     e.preventDefault();
 
-    if (!replyMessage.trim()) {
-      Swal.fire("Error", "Pesan balasan tidak boleh kosong.", "error");
+    if (!replyMessage.trim() && !replyAttachment) {
+      Swal.fire("Error", "Pesan atau gambar tidak boleh kosong.", "error");
       return;
     }
 
     try {
       setSendingReply(true);
+
+      const formData = new FormData();
+      if (replyMessage.trim()) formData.append("message", replyMessage.trim());
+      if (replyAttachment) formData.append("attachment", replyAttachment);
+
       const res = await fetch(`${API_BASE}/support-tickets/${id}/reply`, {
         method: "POST",
         headers: {
-          "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
           Accept: "application/json",
           "X-Active-Role": activeRoleHeader,
         },
-        body: JSON.stringify({ message: replyMessage.trim() }),
+        body: formData,
       });
 
       const data = await res.json();
@@ -174,6 +199,8 @@ export default function TicketDetail() {
       }
 
       setReplyMessage("");
+      setReplyAttachment(null);
+      setReplyAttachmentPreview(null);
       await loadTicket();
       window.dispatchEvent(new Event("support-unread-refresh"));
       Swal.fire({
@@ -294,6 +321,7 @@ export default function TicketDetail() {
       userId: ticket.user_id,
       type: "user",
       message: ticket.message,
+      attachmentUrl: ticket.attachment_url,
       createdAt: ticket.created_at,
       userName: ticket.user?.name || "User",
       isRead: !!ticket.is_read,
@@ -303,6 +331,7 @@ export default function TicketDetail() {
       userId: reply.user_id,
       type: reply.sender_type === "admin" ? "admin" : "user",
       message: reply.message,
+      attachmentUrl: reply.attachment_url,
       createdAt: reply.created_at,
       userName: reply.sender_type === "admin"
         ? (reply.user?.name ? `Tim Support (${reply.user.name})` : "Tim Support")
@@ -530,17 +559,39 @@ export default function TicketDetail() {
                   {sentByMe ? `${msg.userName} (Anda)` : msg.userName}
                 </div>
 
+                {/* Image Attachment (WhatsApp Style) */}
+                {msg.attachmentUrl && (
+                  <div style={{ marginBottom: msg.message ? 8 : 0 }}>
+                    <img
+                      src={resolveAttachmentUrl(msg.attachmentUrl)}
+                      alt="Attachment"
+                      style={{
+                        width: "100%",
+                        maxWidth: 240,
+                        maxHeight: 240,
+                        objectFit: "cover",
+                        borderRadius: 8,
+                        cursor: "pointer",
+                        display: "block",
+                      }}
+                      onClick={() => setLightboxImage(resolveAttachmentUrl(msg.attachmentUrl))}
+                    />
+                  </div>
+                )}
+
                 {/* Message Text */}
-                <p style={{
-                  margin: 0,
-                  fontSize: 14,
-                  lineHeight: 1.6,
-                  color: "#0f172a",
-                  whiteSpace: "pre-wrap",
-                  wordBreak: "break-word",
-                }}>
-                  {msg.message}
-                </p>
+                {msg.message && (
+                  <p style={{
+                    margin: 0,
+                    fontSize: 14,
+                    lineHeight: 1.6,
+                    color: "#0f172a",
+                    whiteSpace: "pre-wrap",
+                    wordBreak: "break-word",
+                  }}>
+                    {msg.message}
+                  </p>
+                )}
 
                 {/* Timestamp & Double Checkmarks */}
                 <div style={{
@@ -614,7 +665,70 @@ export default function TicketDetail() {
             ✅ Tiket ini sudah selesai. Percakapan ditutup.
           </div>
         )}
+
+        {replyAttachmentPreview && (
+          <div style={{ marginBottom: 12, display: "inline-block", position: "relative" }}>
+            <img src={replyAttachmentPreview} alt="Preview" style={{ height: 80, borderRadius: 8, border: "1px solid #cbd5e1" }} />
+            <button
+              type="button"
+              onClick={() => { setReplyAttachment(null); setReplyAttachmentPreview(null); }}
+              style={{ position: "absolute", top: -8, right: -8, background: "#ef4444", color: "#fff", border: "none", borderRadius: "50%", width: 24, height: 24, cursor: "pointer", fontSize: 12, display: "flex", alignItems: "center", justifyContent: "center" }}
+            >
+              ✕
+            </button>
+          </div>
+        )}
+
         <form onSubmit={handleSendReply} style={{ display: "flex", gap: 12, alignItems: "flex-end" }}>
+          
+          {ticket.status !== 'complete' && (
+            <div>
+              <input
+                type="file"
+                id="file-upload"
+                accept="image/jpeg,image/jpg,image/png,image/webp"
+                style={{ display: "none" }}
+                onChange={(e) => {
+                  const file = e.target.files[0];
+                  if (file) {
+                    if (file.size > 2 * 1024 * 1024) {
+                      Swal.fire("Error", "Ukuran gambar maksimal 2MB", "error");
+                      return;
+                    }
+                    setReplyAttachment(file);
+                    setReplyAttachmentPreview(URL.createObjectURL(file));
+                  }
+                  e.target.value = null;
+                }}
+              />
+              <button
+                type="button"
+                onClick={() => document.getElementById('file-upload').click()}
+                disabled={ticket.status === 'complete'}
+                style={{
+                  padding: "12px",
+                  borderRadius: 10,
+                  border: "none",
+                  background: "#f1f5f9",
+                  color: "#475569",
+                  cursor: "pointer",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  height: 48,
+                  width: 48,
+                  fontSize: 20,
+                  fontWeight: 300,
+                  transition: "background 0.2s"
+                }}
+                onMouseEnter={(e) => { e.currentTarget.style.background = "#e2e8f0"; }}
+                onMouseLeave={(e) => { e.currentTarget.style.background = "#f1f5f9"; }}
+              >
+                +
+              </button>
+            </div>
+          )}
+
           <textarea
             value={replyMessage}
             onChange={(e) => setReplyMessage(e.target.value)}
@@ -672,6 +786,35 @@ export default function TicketDetail() {
           </button>
         </form>
       </div>
+
+      {/* Lightbox Modal */}
+      {lightboxImage && (
+        <div
+          style={{
+            position: "fixed",
+            top: 0, left: 0, right: 0, bottom: 0,
+            background: "rgba(0,0,0,0.85)",
+            zIndex: 99999,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: 20
+          }}
+          onClick={() => setLightboxImage(null)}
+        >
+          <img
+            src={lightboxImage}
+            alt="Fullscreen"
+            style={{ maxWidth: "100%", maxHeight: "100%", objectFit: "contain", borderRadius: 8 }}
+          />
+          <button
+            onClick={() => setLightboxImage(null)}
+            style={{ position: "absolute", top: 20, right: 20, background: "transparent", color: "#fff", border: "none", fontSize: 32, cursor: "pointer" }}
+          >
+            ✕
+          </button>
+        </div>
+      )}
     </div>
   );
 }

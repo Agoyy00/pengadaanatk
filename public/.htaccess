@@ -19,9 +19,12 @@
     RewriteRule ^ %1 [L,R=301]
 
     # ==========================
-    # JANGAN rewrite folder assets
+    # JANGAN rewrite folder assets & storage
     # ==========================
     RewriteCond %{REQUEST_URI} ^/assets/
+    RewriteRule ^ - [L]
+
+    RewriteCond %{REQUEST_URI} ^/storage/
     RewriteRule ^ - [L]
 
     # ==========================
@@ -32,11 +35,11 @@
 
     RewriteCond %{REQUEST_FILENAME} -d
     RewriteRule ^ - [L]
-    RewriteCond %{REQUEST_URI} !(\.css|\.js|\.png|\.jpg|\.jpeg|\.svg)$
 
     # ==========================
-    # Sisanya diarahkan ke Laravel
+    # Sisanya diarahkan ke Laravel (kecuali static files)
     # ==========================
+    RewriteCond %{REQUEST_URI} !(\.(css|js|png|jpg|jpeg|svg|webp|gif|ico))$
     RewriteRule ^ index.php [L]
 
 </IfModule>

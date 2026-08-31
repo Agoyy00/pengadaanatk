@@ -48,7 +48,7 @@ export default function DashboardUser() {
             headers: { Authorization: `Bearer ${token}` }
           })
         ]);
-
+        console.log("token", token);
         if (resPeriode.ok) {
           const pData = await resPeriode.json();
           const isOpen = pData.is_open === true || pData.is_open === 1 || pData.is_open === "1" || pData.is_open === "open";

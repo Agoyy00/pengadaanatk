@@ -1,15 +1,19 @@
 /* ===== DESKTOP SIDEBAR TOGGLE ===== */
-.desktop-sidebar-toggle {
+.desktop-sidebar-toggle,
+.desktop-sidebar-toggle:hover,
+.desktop-sidebar-toggle:active,
+.desktop-sidebar-toggle:focus {
     display: none;
-    position: fixed;
-    top: 50%;
+    position: fixed !important;
+    top: 50% !important;
     left: -60px; /* Hidden initially */
-    transform: translateY(-50%);
+    transform: translateY(-50%) !important; /* Mencegah bentrok dengan style button:hover global */
     width: 44px;
     height: 44px;
-    background: #ffffff;
-    border: 1px solid #e2e8f0;
-    box-shadow: 4px 0 15px rgba(0, 0, 0, 0.1);
+    background: #ffffff !important;
+    color: #0f172a !important;
+    border: 1.5px solid #e2e8f0;
+    box-shadow: 4px 0 16px rgba(0, 0, 0, 0.12) !important;
     border-radius: 0 12px 12px 0;
     cursor: pointer;
     z-index: 9999;
@@ -18,21 +22,25 @@
     align-items: center;
     gap: 5px;
     padding: 0 8px 0 4px;
-    transition: left 0.4s cubic-bezier(0.4, 0, 0.2, 1), background 0.3s ease;
+    transition: left 0.2s cubic-bezier(0.16, 1, 0.3, 1), background 0.15s ease, box-shadow 0.2s ease;
 }
 
 @media (min-width: 769px) {
-    .desktop-sidebar-toggle {
+    .desktop-sidebar-toggle,
+    .desktop-sidebar-toggle:hover,
+    .desktop-sidebar-toggle:active,
+    .desktop-sidebar-toggle:focus {
         display: flex; /* Only show on desktop */
     }
 }
 
 .desktop-sidebar-toggle.visible {
-    left: 0;
+    left: 0 !important;
 }
 
 .desktop-sidebar-toggle:hover {
-    background: #f8fafc;
+    background: #f8fafc !important;
+    box-shadow: 6px 0 20px rgba(0, 0, 0, 0.18) !important;
 }
 
 /* Hamburger Lines */
@@ -41,7 +49,7 @@
     height: 2px;
     background: #0f172a;
     border-radius: 10px;
-    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
     position: relative;
     transform-origin: center;
 }

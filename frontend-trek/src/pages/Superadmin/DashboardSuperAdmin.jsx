@@ -1,14 +1,24 @@
 import DesktopSidebarToggle from '../../components/DesktopSidebarToggle';
-import { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState, useCallback } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
+import {
+  FaClipboardCheck,
+  FaFileAlt,
+  FaBoxes,
+  FaUsers,
+  FaHeadset,
+  FaCheckCircle,
+  FaArrowRight,
+  FaSyncAlt,
+  FaHistory,
+  FaBell
+} from "react-icons/fa";
 import "../../css/layout.css";
+import "../../css/DashboardSuperadmin.css";
 import RoleSwitcher from "../../components/RoleSwitcher";
 import SidebarLogo from "../../components/SidebarLogo";
 import useSupportUnread from "../../hooks/useSupportUnread";
-
-
-const API_BASE = import.meta.env.VITE_API_BASE;
-const token = localStorage.getItem("token");
+import api from "../../api";
 
 export default function DashboardSuperAdmin() {
   const navigate = useNavigate();
@@ -20,113 +30,81 @@ export default function DashboardSuperAdmin() {
   const user = JSON.parse(localStorage.getItem("user") || "{}");
   const userId = user?.id;
   const userRole = String(user?.role || "").toLowerCase().replace(/[\s_]+/g, "");
-  
   const { supportUnreadCount } = useSupportUnread("superadmin");
 
   // =========================
   // SECURITY GUARD
   // =========================
   useEffect(() => {
-    // kalau belum login
     if (!userId) {
       navigate("/", { replace: true });
       return;
     }
-
-    // kalau bukan superadmin, jangan boleh masuk
     if (userRole !== "superadmin") {
-      alert("Akses ditolak. Halaman ini khusus SuperAdmin.");
+      alert("Akses ditolak. Halaman ini khusus Super Admin.");
       navigate("/", { replace: true });
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userId, userRole, navigate]);
+
+  // =========================
+  // DASHBOARD DATA STATE
+  // =========================
+  const [summaryData, setSummaryData] = useState(null);
+  const [loadingSummary, setLoadingSummary] = useState(true);
+  const [notifications, setNotifications] = useState([]);
+  const [loadingNotif, setLoadingNotif] = useState(false);
+
+  // =========================
+  // FETCH DASHBOARD SUMMARY
+  // =========================
+  const fetchDashboardSummary = useCallback(async () => {
+    setLoadingSummary(true);
+    try {
+      const res = await api.get("/superadmin/dashboard-summary");
+      if (res.data?.success) {
+        setSummaryData(res.data.data);
+      }
+    } catch (err) {
+      console.error("Gagal mengambil data dashboard superadmin:", err);
+    } finally {
+      setLoadingSummary(false);
+    }
   }, []);
 
   // =========================
-  // NOTIFIKASI STATE
+  // FETCH NOTIFICATIONS
   // =========================
-  const [notifications, setNotifications] = useState([]);
-  const [loadingNotif, setLoadingNotif] = useState(false);
-  const [errorNotif, setErrorNotif] = useState("");
-
-  // =========================
-  // LOAD NOTIFIKASI
-  // =========================
-  useEffect(() => {
+  const fetchNotifications = useCallback(async () => {
     if (!userId) return;
-
-    async function loadNotif() {
-      setLoadingNotif(true);
-      setErrorNotif("");
-
-      try {
-        const res = await fetch(`${API_BASE}/notifications?user_id=${userId}`, {
-          headers: {
-            "Authorization": `Bearer ${token}`,
-          },
-        });
-        const data = await res.json();
-
-        // response yang diharapkan: { success: true, notifications: [] }
-        setNotifications(data.notifications || []);
-      } catch (err) {
-        console.log("Gagal load notifikasi:", err);
-        setErrorNotif("Gagal memuat notifikasi.");
-      } finally {
-        setLoadingNotif(false);
-      }
-    }
-
-    loadNotif();
-  }, [userId]);
-
-  // =========================
-  // MARK AS READ
-  // =========================
-  async function markAsRead(notifId) {
-    try {
-      await fetch(`${API_BASE}/notifications/${notifId}/read`, {
-        method: "PATCH",
-      });
-
-      setNotifications((prev) =>
-        prev.map((n) => (n.id === notifId ? { ...n, is_read: true } : n))
-      );
-    } catch (err) {
-      console.log("Gagal mark as read:", err);
-    }
-  }
-
-  // =========================
-  // Refresh manual
-  // =========================
-  async function refreshNotif() {
-    if (!userId) return;
-
     setLoadingNotif(true);
-    setErrorNotif("");
-
     try {
-      const freshToken = localStorage.getItem("token");
-      const res = await fetch(`${API_BASE}/notifications?user_id=${userId}` , {
-        headers: {
-          "Authorization": `Bearer ${freshToken}`,
-        },
-      });
-      const data = await res.json();
-      setNotifications(data.notifications || []);
+      const res = await api.get(`/notifications?user_id=${userId}`);
+      setNotifications(res.data?.notifications || []);
     } catch (err) {
-      console.log(err);
-      setErrorNotif("Gagal memuat notifikasi.");
+      console.error("Gagal memuat notifikasi:", err);
     } finally {
       setLoadingNotif(false);
     }
-  }
+  }, [userId]);
 
-  // Hitung jumlah unread
-  const unreadCount = notifications.filter((n) => !n.is_read).length;
+  useEffect(() => {
+    fetchDashboardSummary();
+    fetchNotifications();
+  }, [fetchDashboardSummary, fetchNotifications]);
+
+  // Format Currency
+  const formatRupiah = (num) => {
+    if (!num) return "0";
+    return Number(num).toLocaleString("id-ID");
+  };
+
+  const metrics = summaryData?.metrics || {};
+  const pendingApprovals = summaryData?.pending_approvals || [];
+  const recentLogs = summaryData?.recent_logs || [];
+  const unreadNotifCount = notifications.filter((n) => !n.is_read).length;
 
   // =========================
-  // MENU SIDEBAR (RAPI)
+  // MENU SIDEBAR
   // =========================
   const sidebarMenus = useMemo(() => {
     return [
@@ -139,7 +117,7 @@ export default function DashboardSuperAdmin() {
       { label: "Atur Periode", to: "/periode" },
       { label: "Daftar Barang ATK", to: "/superadmin/daftar-barang" },
       { label: "Stock Opname Barang", to: "/stock-opname" },
-      { label: "Support", to: "/support", active: true },
+      { label: "Support", to: "/support" },
     ];
   }, []);
 
@@ -148,6 +126,7 @@ export default function DashboardSuperAdmin() {
   return (
     <div className="layout">
       <DesktopSidebarToggle isSidebarOpen={isSidebarOpen} setIsSidebarOpen={setIsSidebarOpen} />
+
       {/* ===================== SIDEBAR ===================== */}
       {isSidebarOpen && (
         <div 
@@ -184,6 +163,7 @@ export default function DashboardSuperAdmin() {
           className="logout"
           onClick={() => {
             localStorage.removeItem("user");
+            localStorage.removeItem("token");
             window.location.href = "/";
           }}
           style={{ cursor: "pointer" }}
@@ -207,11 +187,11 @@ export default function DashboardSuperAdmin() {
               <span className="hamburger-line"></span>
             </button>
             <div>
-            <div className="topbar-title">Dashboard Super Admin</div>
-            <div className="topbar-sub">
-              Selamat datang: {user?.name || "Super Admin"}
+              <div className="topbar-title">Dashboard Super Admin</div>
+              <div className="topbar-sub">
+                Pusat pengawasan operasional dan master kontrol sistem pengadaan ATK.
+              </div>
             </div>
-          </div>
           </div>
           <div className="topbar-right">
             <img src="/LogoYarsiFull.jpeg" alt="Logo Universitas YARSI" className="topbar-logo-full" />
@@ -222,119 +202,317 @@ export default function DashboardSuperAdmin() {
 
         {/* CONTENT */}
         <section className="main-content">
-          {/* Ringkasan */}
-          <div className="card">
-            <div className="card-title">Ringkasan</div>
-            <p>
-              Super Admin dapat mengelola user, mengatur periode pengajuan, dan
-              memantau aktivitas sistem.
-            </p>
-          </div>
+          <div className="dashboard-sa-container">
+            {/* ===== 1. WELCOME BANNER ===== */}
+            <div className="sa-welcome-card">
+              <div className="sa-welcome-info">
+                <h2>Selamat Datang, {user?.name || "Super Admin"}! 👋</h2>
+                <p>
+                  Sistem Pengelolaan Pengadaan ATK &bull; Universitas YARSI
+                </p>
+              </div>
 
-          {/* NOTIFIKASI */}
-          <div className="card" style={{ marginTop: 16 }}>
-            <div
-              className="card-title"
-              style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                gap: 12,
-              }}
-            >
-              <span>
-                Notifikasi{" "}
-                {unreadCount > 0 ? `(Belum dibaca: ${unreadCount})` : ""}
-              </span>
-
-              <button
-                onClick={refreshNotif}
-                style={{
-                  padding: "8px 16px",
-                  borderRadius: 8,
-                  border: "none",
-                  backgroundColor: "#005826",
-                  color: "#ffffff",
-                  fontWeight: 600,
-                  cursor: "pointer",
+              <button 
+                onClick={() => {
+                  fetchDashboardSummary();
+                  fetchNotifications();
                 }}
+                className="btn"
+                style={{
+                  background: "rgba(255,255,255,0.15)",
+                  border: "1px solid rgba(255,255,255,0.25)",
+                  color: "#fff",
+                  padding: "9px 16px",
+                  borderRadius: 10,
+                  fontSize: 13,
+                  fontWeight: 600,
+                  boxShadow: "none",
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 8
+                }}
+                title="Muat ulang data statistik"
               >
-                Refresh
+                <FaSyncAlt className={loadingSummary ? "fa-spin" : ""} /> Refresh Data
               </button>
             </div>
 
-            {!userId && (
-              <p style={{ color: "maroon" }}>
-                User belum terdeteksi. Pastikan setelah login menyimpan data user
-                ke localStorage dengan key <b>"user"</b>.
-              </p>
-            )}
-
-            {loadingNotif && <p>Memuat notifikasi...</p>}
-            {errorNotif && <p style={{ color: "maroon" }}>{errorNotif}</p>}
-
-            {!loadingNotif && !errorNotif && (
-              <>
-                {notifications.length === 0 ? (
-                  <p>Tidak ada notifikasi.</p>
-                ) : (
-                  <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-                    {notifications.map((n) => (
-                      <div
-                        key={n.id}
-                        style={{
-                          padding: 12,
-                          borderRadius: 10,
-                          border: "1px solid #ddd",
-                          background: n.is_read ? "#fff" : "#f6fbff",
-                        }}
-                      >
-                        <div style={{ display: "flex", justifyContent: "space-between" }}>
-                          <b>{n.title}</b>
-                          <small>
-                            {n.created_at
-                              ? new Date(n.created_at).toLocaleString("id-ID")
-                              : ""}
-                          </small>
-                        </div>
-
-                        <div style={{ marginTop: 6 }}>{n.message}</div>
-
-                        <div style={{ marginTop: 10, display: "flex", gap: 10 }}>
-                          {!n.is_read && (
-                            <button
-                              onClick={() => markAsRead(n.id)}
-                              style={{
-                                padding: "7px 10px",
-                                borderRadius: 8,
-                                border: "1px solid #ccc",
-                                cursor: "pointer",
-                              }}
-                            >
-                              Tandai dibaca
-                            </button>
-                          )}
-
-                          {n.pengajuan_id && (
-                            <button
-                              onClick={() => navigate(`/approval?pengajuan_id=${n.pengajuan_id}`)}
-                              style={{
-                                padding: "7px 10px",
-                                borderRadius: 8,
-                                border: "1px solid #ccc",
-                                cursor: "pointer",
-                              }}
-                            >
-                              Lihat Pengajuan
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    ))}
+            {/* ===== 2. KEY METRICS KPI GRID (5 CARDS) ===== */}
+            <div className="sa-metrics-grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))" }}>
+              {/* Card 1: Menunggu Approval Super Admin */}
+              <div 
+                className="sa-metric-card metric-amber"
+                onClick={() => navigate("/approval")}
+                style={{ cursor: "pointer" }}
+              >
+                <div className="sa-metric-top">
+                  <div className="sa-metric-icon-box">
+                    <FaClipboardCheck />
                   </div>
-                )}
-              </>
-            )}
+                  {metrics.pending_approval > 0 ? (
+                    <span className="sa-metric-tag" style={{ background: "#fef3c7", color: "#b45309" }}>
+                      Perlu Tindakan
+                    </span>
+                  ) : (
+                    <span className="sa-metric-tag" style={{ background: "#f0fdf4", color: "#15803d" }}>
+                      Selesai
+                    </span>
+                  )}
+                </div>
+                <div>
+                  <div className="sa-metric-label">Menunggu Approval</div>
+                  <div className="sa-metric-value">{metrics.pending_approval ?? 0}</div>
+                  <div className="sa-metric-sub">
+                    <span>Pengajuan diverifikasi admin</span>
+                    <FaArrowRight style={{ fontSize: 10, marginLeft: "auto" }} />
+                  </div>
+                </div>
+              </div>
+
+              {/* Card 2: Total Pengajuan */}
+              <div 
+                className="sa-metric-card metric-blue"
+                onClick={() => navigate("/superadmin/monitoring")}
+                style={{ cursor: "pointer" }}
+              >
+                <div className="sa-metric-top">
+                  <div className="sa-metric-icon-box">
+                    <FaFileAlt />
+                  </div>
+                  <span className="sa-metric-tag">
+                    {metrics.disetujui ?? 0} Disetujui
+                  </span>
+                </div>
+                <div>
+                  <div className="sa-metric-label">Total Pengajuan ATK</div>
+                  <div className="sa-metric-value">{metrics.total_pengajuan ?? 0}</div>
+                  <div className="sa-metric-sub">
+                    <span>{metrics.diajukan ?? 0} Proses &bull; {metrics.ditolak ?? 0} Ditolak</span>
+                    <FaArrowRight style={{ fontSize: 10, marginLeft: "auto" }} />
+                  </div>
+                </div>
+              </div>
+
+              {/* Card 3: Katalog & Stok ATK */}
+              <div 
+                className="sa-metric-card metric-green"
+                onClick={() => navigate("/superadmin/daftar-barang")}
+                style={{ cursor: "pointer" }}
+              >
+                <div className="sa-metric-top">
+                  <div className="sa-metric-icon-box">
+                    <FaBoxes />
+                  </div>
+                  {metrics.low_stock_barang > 0 ? (
+                    <span className="sa-metric-tag" style={{ background: "#fef2f2", color: "#dc2626" }}>
+                      {metrics.low_stock_barang} Stok Kritis
+                    </span>
+                  ) : (
+                    <span className="sa-metric-tag">Stok Aman</span>
+                  )}
+                </div>
+                <div>
+                  <div className="sa-metric-label">Katalog Barang ATK</div>
+                  <div className="sa-metric-value">{metrics.total_barang ?? 0}</div>
+                  <div className="sa-metric-sub">
+                    <span>{metrics.total_stok_fisik ?? 0} Total unit barang fisik</span>
+                    <FaArrowRight style={{ fontSize: 10, marginLeft: "auto" }} />
+                  </div>
+                </div>
+              </div>
+
+              {/* Card 4: Pengguna Sistem */}
+              <div 
+                className="sa-metric-card metric-purple"
+                onClick={() => navigate("/tambahuser")}
+                style={{ cursor: "pointer" }}
+              >
+                <div className="sa-metric-top">
+                  <div className="sa-metric-icon-box" style={{ background: "linear-gradient(135deg, #4f46e5, #4338ca)" }}>
+                    <FaUsers />
+                  </div>
+                  <span className="sa-metric-tag">
+                    {metrics.admin_count ?? 0} Admin
+                  </span>
+                </div>
+                <div>
+                  <div className="sa-metric-label">Pengguna Terdaftar</div>
+                  <div className="sa-metric-value">{metrics.total_users ?? 0}</div>
+                  <div className="sa-metric-sub">
+                    <span>{metrics.user_count ?? 0} Pemohon &bull; {metrics.superadmin_count ?? 0} Superadmin</span>
+                    <FaArrowRight style={{ fontSize: 10, marginLeft: "auto" }} />
+                  </div>
+                </div>
+              </div>
+
+              {/* Card 5: Support Tickets */}
+              <div 
+                className="sa-metric-card metric-rose"
+                onClick={() => navigate("/support")}
+                style={{ cursor: "pointer" }}
+              >
+                <div className="sa-metric-top">
+                  <div className="sa-metric-icon-box">
+                    <FaHeadset />
+                  </div>
+                  {metrics.open_tickets > 0 ? (
+                    <span className="sa-metric-tag">
+                      {metrics.open_tickets} Terbuka
+                    </span>
+                  ) : (
+                    <span className="sa-metric-tag" style={{ background: "#f0fdf4", color: "#15803d" }}>
+                      Tuntas
+                    </span>
+                  )}
+                </div>
+                <div>
+                  <div className="sa-metric-label">Tiket Support & Kendala</div>
+                  <div className="sa-metric-value">{metrics.open_tickets ?? 0}</div>
+                  <div className="sa-metric-sub">
+                    <span>Layanan tiket bantuan pengguna</span>
+                    <FaArrowRight style={{ fontSize: 10, marginLeft: "auto" }} />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* ===== 3. ACTIONABLE SECTIONS (2 COLUMNS) ===== */}
+            <div className="sa-dashboard-grid" style={{ gridTemplateColumns: "1.4fr 1fr" }}>
+              {/* ===== KOLOM KIRI: PENGAJUAN MENUNGGU APPROVAL ===== */}
+              <div style={{ display: "flex", flexDirection: "column", gap: 24 }}>
+                <div className="sa-section-card">
+                  <div className="sa-section-header">
+                    <div className="sa-section-title">
+                      <FaClipboardCheck style={{ color: "#d97706" }} />
+                      <span>Pengajuan Menunggu Persetujuan Anda</span>
+                    </div>
+                    <button
+                      onClick={() => navigate("/approval")}
+                      className="sa-view-all-btn"
+                    >
+                      Buka Approval <FaArrowRight style={{ fontSize: 10 }} />
+                    </button>
+                  </div>
+
+                  {pendingApprovals.length === 0 ? (
+                    <div className="sa-empty-state">
+                      <FaCheckCircle className="icon" style={{ color: "#16a34a" }} />
+                      <p>Tidak ada pengajuan yang menunggu approval saat ini.</p>
+                      <span style={{ fontSize: 12.5, color: "#94a3b8" }}>
+                        Semua pengajuan yang diverifikasi admin telah Anda proses.
+                      </span>
+                    </div>
+                  ) : (
+                    <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                      {pendingApprovals.map((item) => (
+                        <div key={item.id} className="sa-approval-item">
+                          <div className="sa-approval-info">
+                            <div className="sa-approval-name">
+                              {item.nama_pemohon} &bull; <span style={{ color: "#005826" }}>{item.unit || "-"}</span>
+                            </div>
+                            <div className="sa-approval-meta">
+                              <span>T.A {item.tahun_akademik}</span>
+                              <span>&bull;</span>
+                              <span>{item.total_items} jenis barang</span>
+                              <span>&bull;</span>
+                              <strong style={{ color: "#0f172a" }}>Rp {formatRupiah(item.total_nilai)}</strong>
+                              <span>&bull;</span>
+                              <span>{item.created_at}</span>
+                            </div>
+                          </div>
+
+                          <button
+                            type="button"
+                            className="sa-btn-approve-quick"
+                            onClick={() => navigate("/approval")}
+                          >
+                            Review & Setujui
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* ===== KOLOM KANAN: AUDIT LOGS & NOTIFICATIONS ===== */}
+              <div style={{ display: "flex", flexDirection: "column", gap: 24 }}>
+                {/* Section: Log Aktivitas Sistem (Audit Trail) */}
+                <div className="sa-section-card">
+                  <div className="sa-section-header">
+                    <div className="sa-section-title">
+                      <FaHistory style={{ color: "#0284c7" }} />
+                      <span>Aktivitas Sistem Terbaru</span>
+                    </div>
+                    <button
+                      onClick={() => navigate("/superadmin/monitoring")}
+                      className="sa-view-all-btn"
+                    >
+                      Audit Trail <FaArrowRight style={{ fontSize: 10 }} />
+                    </button>
+                  </div>
+
+                  {recentLogs.length === 0 ? (
+                    <div className="sa-empty-state">
+                      <FaHistory className="icon" />
+                      <p>Belum ada catatan aktivitas sistem.</p>
+                    </div>
+                  ) : (
+                    <div className="sa-log-list">
+                      {recentLogs.map((log) => (
+                        <div key={log.id} className="sa-log-item">
+                          <div className="sa-log-dot" />
+                          <div className="sa-log-content">
+                            <div className="sa-log-desc">{log.description || log.action}</div>
+                            <div className="sa-log-time">
+                              {log.user_name} &bull; {log.time_ago}
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* Section: Notifikasi Sistem */}
+                <div className="sa-section-card">
+                  <div className="sa-section-header">
+                    <div className="sa-section-title">
+                      <FaBell style={{ color: "#7c3aed" }} />
+                      <span>Notifikasi ({unreadNotifCount} Belum Dibaca)</span>
+                    </div>
+                    <button
+                      onClick={fetchNotifications}
+                      className="sa-view-all-btn"
+                      title="Segarkan notifikasi"
+                    >
+                      <FaSyncAlt className={loadingNotif ? "fa-spin" : ""} /> Segarkan
+                    </button>
+                  </div>
+
+                  {notifications.length === 0 ? (
+                    <div className="sa-empty-state">
+                      <FaBell className="icon" />
+                      <p>Tidak ada notifikasi baru.</p>
+                    </div>
+                  ) : (
+                    <div style={{ display: "flex", flexDirection: "column", gap: 8, maxHeight: 260, overflowY: "auto" }}>
+                      {notifications.slice(0, 5).map((n) => (
+                        <div key={n.id} className={`sa-notif-item ${!n.is_read ? 'unread' : ''}`}>
+                          <div style={{ flex: 1, minWidth: 0 }}>
+                            <div className="sa-notif-title">{n.title || "Notifikasi Sistem"}</div>
+                            <div className="sa-notif-msg">{n.message || n.pesan}</div>
+                          </div>
+                          <div className="sa-notif-time">
+                            {n.created_at ? new Date(n.created_at).toLocaleDateString("id-ID", { day: "numeric", month: "short" }) : ""}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
           </div>
         </section>
       </main>
