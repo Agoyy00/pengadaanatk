@@ -237,8 +237,8 @@ export default function DashboardSuperAdmin() {
               </button>
             </div>
 
-            {/* ===== 2. KEY METRICS KPI GRID (5 CARDS) ===== */}
-            <div className="sa-metrics-grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))" }}>
+            {/* ===== 2. KEY METRICS KPI GRID (5 CARDS IN 1 ROW) ===== */}
+            <div className="sa-metrics-grid">
               {/* Card 1: Menunggu Approval Super Admin */}
               <div 
                 className="sa-metric-card metric-amber"
@@ -378,8 +378,47 @@ export default function DashboardSuperAdmin() {
 
             {/* ===== 3. ACTIONABLE SECTIONS (2 COLUMNS) ===== */}
             <div className="sa-dashboard-grid" style={{ gridTemplateColumns: "1.4fr 1fr" }}>
-              {/* ===== KOLOM KIRI: PENGAJUAN MENUNGGU APPROVAL ===== */}
+              {/* ===== KOLOM KIRI: NOTIFIKASI & PENGAJUAN MENUNGGU APPROVAL ===== */}
               <div style={{ display: "flex", flexDirection: "column", gap: 24 }}>
+                {/* 1. Section: Notifikasi Sistem */}
+                <div className="sa-section-card">
+                  <div className="sa-section-header">
+                    <div className="sa-section-title">
+                      <FaBell style={{ color: "#7c3aed" }} />
+                      <span>Notifikasi ({unreadNotifCount} Belum Dibaca)</span>
+                    </div>
+                    <button
+                      onClick={fetchNotifications}
+                      className="sa-view-all-btn"
+                      title="Segarkan notifikasi"
+                    >
+                      <FaSyncAlt className={loadingNotif ? "fa-spin" : ""} /> Segarkan
+                    </button>
+                  </div>
+
+                  {notifications.length === 0 ? (
+                    <div className="sa-empty-state">
+                      <FaBell className="icon" />
+                      <p>Tidak ada notifikasi baru.</p>
+                    </div>
+                  ) : (
+                    <div style={{ display: "flex", flexDirection: "column", gap: 8, maxHeight: 300, overflowY: "auto" }}>
+                      {notifications.slice(0, 5).map((n) => (
+                        <div key={n.id} className={`sa-notif-item ${!n.is_read ? 'unread' : ''}`}>
+                          <div style={{ flex: 1, minWidth: 0 }}>
+                            <div className="sa-notif-title">{n.title || "Notifikasi Sistem"}</div>
+                            <div className="sa-notif-msg">{n.message || n.pesan}</div>
+                          </div>
+                          <div className="sa-notif-time">
+                            {n.created_at ? new Date(n.created_at).toLocaleDateString("id-ID", { day: "numeric", month: "short" }) : ""}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* 2. Section: Pengajuan Menunggu Approval */}
                 <div className="sa-section-card">
                   <div className="sa-section-header">
                     <div className="sa-section-title">
@@ -435,7 +474,7 @@ export default function DashboardSuperAdmin() {
                 </div>
               </div>
 
-              {/* ===== KOLOM KANAN: AUDIT LOGS & NOTIFICATIONS ===== */}
+              {/* ===== KOLOM KANAN: AUDIT LOGS ===== */}
               <div style={{ display: "flex", flexDirection: "column", gap: 24 }}>
                 {/* Section: Log Aktivitas Sistem (Audit Trail) */}
                 <div className="sa-section-card">
@@ -467,44 +506,6 @@ export default function DashboardSuperAdmin() {
                             <div className="sa-log-time">
                               {log.user_name} &bull; {log.time_ago}
                             </div>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                {/* Section: Notifikasi Sistem */}
-                <div className="sa-section-card">
-                  <div className="sa-section-header">
-                    <div className="sa-section-title">
-                      <FaBell style={{ color: "#7c3aed" }} />
-                      <span>Notifikasi ({unreadNotifCount} Belum Dibaca)</span>
-                    </div>
-                    <button
-                      onClick={fetchNotifications}
-                      className="sa-view-all-btn"
-                      title="Segarkan notifikasi"
-                    >
-                      <FaSyncAlt className={loadingNotif ? "fa-spin" : ""} /> Segarkan
-                    </button>
-                  </div>
-
-                  {notifications.length === 0 ? (
-                    <div className="sa-empty-state">
-                      <FaBell className="icon" />
-                      <p>Tidak ada notifikasi baru.</p>
-                    </div>
-                  ) : (
-                    <div style={{ display: "flex", flexDirection: "column", gap: 8, maxHeight: 260, overflowY: "auto" }}>
-                      {notifications.slice(0, 5).map((n) => (
-                        <div key={n.id} className={`sa-notif-item ${!n.is_read ? 'unread' : ''}`}>
-                          <div style={{ flex: 1, minWidth: 0 }}>
-                            <div className="sa-notif-title">{n.title || "Notifikasi Sistem"}</div>
-                            <div className="sa-notif-msg">{n.message || n.pesan}</div>
-                          </div>
-                          <div className="sa-notif-time">
-                            {n.created_at ? new Date(n.created_at).toLocaleDateString("id-ID", { day: "numeric", month: "short" }) : ""}
                           </div>
                         </div>
                       ))}

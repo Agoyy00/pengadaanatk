@@ -20,6 +20,7 @@ use App\Http\Controllers\Api\OptionController;
 use App\Http\Controllers\Api\AnnouncementController;
 use App\Http\Controllers\Api\LdapSearchController;
 use App\Http\Controllers\Api\Superadmin\DashboardSuperadminController;
+use App\Http\Controllers\Api\DashboardAdminController;
 /*
 |--------------------------------------------------------------------------
 | Auth
@@ -70,6 +71,11 @@ Route::get('/storage/{path}', function ($path) {
 |--------------------------------------------------------------------------
 */
 Route::middleware('auth:sanctum')->group(function () {
+
+    /*
+    | Dashboard Admin & Super Admin Summary
+    */
+    Route::get('/admin/dashboard-summary', [DashboardAdminController::class, 'summary']);
 
     /*
     | Monitoring (Admin & Super Admin)

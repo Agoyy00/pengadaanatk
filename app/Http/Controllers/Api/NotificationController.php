@@ -15,10 +15,22 @@ class NotificationController extends Controller
         ]);
 
         $userId = $request->query('user_id');
+        $role = strtolower($request->query('role', ''));
 
-        $data = Notification::where('user_id', $userId)
-            ->orderBy('created_at', 'desc')
-            ->get();
+        $query = Notification::where('user_id', $userId);
+
+        if ($role === 'user' || $role === 'pemohon') {
+            // Untuk pemohon/user biasa, sembunyikan notifikasi yang ditujukan untuk admin:
+            // 1. Notifikasi ada user lain membuat tiket baru
+            // 2. Notifikasi user mengirim balasan (yang ditujukan ke admin)
+            $query->where(function ($q) {
+                $q->where('title', '!=', 'Tiket Support Baru')
+                  ->where('message', 'not like', 'User % membuat tiket%')
+                  ->where('message', 'not like', 'User % mengirim balasan%');
+            });
+        }
+
+        $data = $query->orderBy('created_at', 'desc')->get();
 
         return response()->json([
             'success' => true,

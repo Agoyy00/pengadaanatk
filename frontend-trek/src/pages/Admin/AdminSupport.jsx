@@ -111,7 +111,7 @@ export default function AdminSupport() {
                   onClick={() => handleTabChange("tiket")}
                   className={`support-tab-btn ${currentTab === "tiket" ? "active" : ""}`}
                 >
-                  <span>🎫 Tiket Support Masuk</span>
+                  <span>Tiket Support Masuk</span>
                   {supportUnreadCount > 0 && (
                     <span
                       className="support-tab-badge"
@@ -130,7 +130,7 @@ export default function AdminSupport() {
                   onClick={() => handleTabChange("pengumuman-aktif")}
                   className={`support-tab-btn ${currentTab === "pengumuman-aktif" ? "active" : ""}`}
                 >
-                  <span>📢 Kelola Pengumuman Aktif</span>
+                  <span>Kelola Pengumuman Aktif</span>
                 </button>
 
                 <button
@@ -138,7 +138,7 @@ export default function AdminSupport() {
                   onClick={() => handleTabChange("pengumuman-riwayat")}
                   className={`support-tab-btn ${currentTab === "pengumuman-riwayat" ? "active" : ""}`}
                 >
-                  <span>📁 Riwayat & Arsip Pengumuman</span>
+                  <span>Riwayat & Arsip Pengumuman</span>
                 </button>
               </div>
 

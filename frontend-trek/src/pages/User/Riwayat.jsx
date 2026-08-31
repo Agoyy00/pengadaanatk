@@ -25,6 +25,17 @@ import {
   LineChart,
   Line,
 } from "recharts";
+import {
+  FaCalendarAlt,
+  FaFilter,
+  FaUndo,
+  FaInbox,
+  FaPlus,
+  FaFolderOpen,
+  FaFileAlt,
+  FaCheckCircle,
+  FaHistory
+} from "react-icons/fa";
 
 
 
@@ -866,108 +877,120 @@ export default function Riwayat() {
               Semua pengajuan ATK yang pernah kamu lakukan.
             </div>
 
-            {/* ================= FILTER BAR (TABEL) ================= */}
-            <div className="chart-filter-bar" style={{ marginTop: 12, marginBottom: 0 }}>
-              <div className="filter-group" style={{ flex: 1, minWidth: "100%" }}>
-                <label>Tahun Akademik (Multi-Select untuk Komparasi)</label>
-                <div style={{ display: "flex", flexWrap: "wrap", gap: "6px", marginTop: "6px" }}>
-                  <label
+            {/* ================= MODERN FILTER TOOLBAR ================= */}
+            <div className="riwayat-filter-box">
+              {/* ROW 1: TAHUN AKADEMIK SELECTOR */}
+              <div>
+                <div className="riwayat-filter-section-title">
+                  <span>Tahun Akademik</span>
+                  {isComparisonMode && (
+                    <span style={{
+                      fontSize: "11px",
+                      fontWeight: 700,
+                      color: "#92400e",
+                      backgroundColor: "#fef3c7",
+                      border: "1px solid #fde68a",
+                      padding: "2px 8px",
+                      borderRadius: "6px",
+                      marginLeft: "6px",
+                      textTransform: "none"
+                    }}>
+                      Mode Komparasi ({effectiveSelectedYears.length} Tahun)
+                    </span>
+                  )}
+                </div>
+
+                <div className="riwayat-pills-container">
+                  <div
+                    className={`riwayat-year-pill ${selectedYears.length === 0 ? "active" : ""}`}
                     onClick={() => setSelectedYears([])}
-                    style={{
-                      padding: "5px 10px", borderRadius: "16px", fontSize: "11px", cursor: "pointer",
-                      backgroundColor: selectedYears.length === 0 ? "#005826" : "#e2e8f0",
-                      color: selectedYears.length === 0 ? "#fff" : "#475569",
-                      fontWeight: selectedYears.length === 0 ? 700 : 500,
-                      border: selectedYears.length === 0 ? "2px solid #005826" : "2px solid #cbd5e1",
-                    }}
                   >
-                    <input type="checkbox" checked={selectedYears.length === 0} onChange={() => setSelectedYears([])} style={{ display: "none" }} />
-                    Semua (5 Tahun Terakhir)
-                  </label>
+                    <span>Semua (5 Tahun Terakhir)</span>
+                  </div>
+
                   {recentAcademicYears.map((yr) => {
                     const isSelected = selectedYears.includes(yr);
                     return (
-                      <label
+                      <div
                         key={`yr-${yr}`}
+                        className={`riwayat-year-pill ${isSelected ? "active" : ""}`}
                         onClick={() => toggleYear(yr)}
-                        style={{
-                          padding: "5px 10px", borderRadius: "16px", fontSize: "11px", cursor: "pointer",
-                          backgroundColor: isSelected ? "#005826" : "#e2e8f0",
-                          color: isSelected ? "#fff" : "#475569",
-                          fontWeight: isSelected ? 700 : 500,
-                          border: isSelected ? "2px solid #005826" : "2px solid #cbd5e1",
-                        }}
                       >
-                        <input type="checkbox" checked={isSelected} onChange={() => toggleYear(yr)} style={{ display: "none" }} />
-                        {yr}
-                      </label>
+                        <span>{yr}</span>
+                      </div>
                     );
                   })}
+
                   <button
+                    type="button"
+                    className={`riwayat-btn-archive ${showArchiveYears ? "active" : ""}`}
                     onClick={() => setShowArchiveYears(!showArchiveYears)}
-                    style={{
-                      padding: "5px 10px", borderRadius: "16px", fontSize: "11px", cursor: "pointer",
-                      backgroundColor: showArchiveYears ? "#7c3aed" : "#2563eb",
-                      color: "#FFFFFF",
-                      fontWeight: 600, border: showArchiveYears ? "2px solid #7c3aed" : "2px solid #2563eb",
-                    }}
                   >
-                    {showArchiveYears ? "Sembunyikan Arsip" : "+ Lihat Tahun Lampau..."}
+                    <span>{showArchiveYears ? "Tutup Arsip" : "+ Arsip Tahun Lampau"}</span>
                   </button>
                 </div>
+
                 {showArchiveYears && (
-                  <div style={{ display: "flex", flexWrap: "wrap", gap: "6px", marginTop: "8px", padding: "8px", backgroundColor: "#faf5ff", borderRadius: "8px" }}>
+                  <div style={{
+                    display: "flex",
+                    flexWrap: "wrap",
+                    gap: "8px",
+                    marginTop: "10px",
+                    padding: "12px 14px",
+                    backgroundColor: "#f5f3ff",
+                    border: "1px solid #ede9fe",
+                    borderRadius: "12px"
+                  }}>
+                    <span style={{ width: "100%", fontSize: "11.5px", fontWeight: 700, color: "#6d28d9", marginBottom: "2px" }}>
+                      Arsip Periode Lampau:
+                    </span>
                     {archiveAcademicYears.map((yr) => {
                       const isSelected = selectedYears.includes(yr);
                       return (
-                        <label
+                        <div
                           key={`arch-${yr}`}
+                          className={`riwayat-year-pill ${isSelected ? "active" : ""}`}
                           onClick={() => toggleYear(yr)}
-                          style={{
-                            padding: "5px 10px", borderRadius: "16px", fontSize: "11px", cursor: "pointer",
-                            backgroundColor: isSelected ? "#7c3aed" : "#f1f5f9",
-                            color: isSelected ? "#fff" : "#64748b",
-                            fontWeight: isSelected ? 700 : 500,
-                            border: isSelected ? "2px solid #7c3aed" : "2px solid #e2e8f0",
-                          }}
                         >
-                          <input type="checkbox" checked={isSelected} onChange={() => toggleYear(yr)} style={{ display: "none" }} />
-                          {yr}
-                        </label>
+                          <span>{yr}</span>
+                        </div>
                       );
                     })}
                   </div>
                 )}
-                {isComparisonMode && (
-                  <div style={{ marginTop: "6px", fontSize: "11px", fontWeight: 600, color: "#b45309", backgroundColor: "#fef3c7", padding: "4px 10px", borderRadius: "10px", display: "inline-block" }}>
-                    Mode Komparasi: {effectiveSelectedYears.length} Tahun Akademik
-                  </div>
-                )}
               </div>
-              <div className="filter-group">
-                <label>Status</label>
-                <select
-                  value={statusFilter}
-                  onChange={(e) => setStatusFilter(e.target.value)}
-                >
-                  <option value="all">Semua Status</option>
-                  {STATUS_FILTER_OPTIONS.filter(s => s.value !== 'all').map((s) => (
-                    <option key={s.value} value={s.value}>{s.label}</option>
-                  ))}
-                </select>
-              </div>
-              <div className="filter-actions">
-                <button
-                  type="button"
-                  className="btn-filter-reset"
-                  onClick={() => {
-                    setSelectedYears([]);
-                    setStatusFilter('all');
-                    setShowArchiveYears(false);
-                  }}
-                >
-                  Reset Filter
-                </button>
+
+              {/* ROW 2: STATUS FILTER & ACTION BUTTONS */}
+              <div className="riwayat-filter-row" style={{ borderTop: "1px solid #f1f5f9", paddingTop: "14px" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+                  <span style={{ fontSize: "12.5px", fontWeight: 700, color: "#475569" }}>
+                    Status:
+                  </span>
+                  <select
+                    className="riwayat-status-dropdown"
+                    value={statusFilter}
+                    onChange={(e) => setStatusFilter(e.target.value)}
+                  >
+                    <option value="all">Semua Status</option>
+                    {STATUS_FILTER_OPTIONS.filter(s => s.value !== 'all').map((s) => (
+                      <option key={s.value} value={s.value}>{s.label}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <button
+                    type="button"
+                    className="riwayat-btn-reset"
+                    onClick={() => {
+                      setSelectedYears([]);
+                      setStatusFilter('all');
+                      setShowArchiveYears(false);
+                    }}
+                  >
+                    <FaUndo style={{ fontSize: "11px" }} /> Reset Filter
+                  </button>
+                </div>
               </div>
             </div>
 
@@ -977,7 +1000,23 @@ export default function Riwayat() {
             {!loading && !errorMsg && (
               <>
                 {data.length === 0 ? (
-                  <div className="empty-state">Belum ada pengajuan ATK.</div>
+                  <div className="riwayat-empty-card">
+                    <div className="riwayat-empty-icon-wrap">
+                      <FaInbox />
+                    </div>
+                    <h3 className="riwayat-empty-title">Belum Ada Pengajuan ATK</h3>
+                    <p className="riwayat-empty-desc">
+                      Pengajuan ATK yang Anda kirimkan pada periode aktif akan tercatat dan dapat dipantau riwayat serta status persetujuannya di sini.
+                    </p>
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      onClick={() => navigate("/pengajuan")}
+                      style={{ marginTop: 6, borderRadius: 10, padding: "10px 20px", display: "inline-flex", alignItems: "center", gap: 8 }}
+                    >
+                      <FaPlus /> Buat Pengajuan Sekarang
+                    </button>
+                  </div>
                 ) : (
                   <div className="table-wrapper">
                     <table>

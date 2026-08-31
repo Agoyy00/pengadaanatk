@@ -115,7 +115,7 @@ export default function UserSupport() {
                   onClick={() => handleTabChange("tiket")}
                   className={`support-tab-btn ${currentTab === "tiket" ? "active" : ""}`}
                 >
-                  <span>🎫 Daftar Tiket Support</span>
+                  <span>Daftar Tiket Support</span>
                   {supportUnreadCount > 0 && (
                     <span
                       className="support-tab-badge"
@@ -134,7 +134,7 @@ export default function UserSupport() {
                   onClick={() => handleTabChange("pengumuman-aktif")}
                   className={`support-tab-btn ${currentTab === "pengumuman-aktif" ? "active" : ""}`}
                 >
-                  <span>📢 Pengumuman Aktif</span>
+                  <span>Pengumuman Aktif</span>
                   {announcementUnreadCount > 0 && (
                     <span
                       className="support-tab-badge"
@@ -153,7 +153,7 @@ export default function UserSupport() {
                   onClick={() => handleTabChange("pengumuman-riwayat")}
                   className={`support-tab-btn ${currentTab === "pengumuman-riwayat" ? "active" : ""}`}
                 >
-                  <span>📁 Riwayat Pengumuman</span>
+                  <span>Riwayat Pengumuman</span>
                 </button>
               </div>
 

@@ -687,9 +687,9 @@ export default function TambahUser() {
                     onChange={(e) => setRole(e.target.value)}
                     style={{ width: "100%" }}
                   >
-                    <option value="user">User (Pengajuan & Pengambilan ATK)</option>
-                    <option value="admin">Admin (Verifikasi & Kelola ATK)</option>
-                    <option value="superadmin">Super Admin (Akses Penuh Master Sistem)</option>
+                    <option value="user">User</option>
+                    <option value="admin">Admin</option>
+                    <option value="superadmin">Super Admin</option>
                   </select>
                 </div>
 
