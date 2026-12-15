@@ -21,14 +21,16 @@ export default function Support() {
   const currentUser = storedUser ? JSON.parse(storedUser) : null;
   const activeRole = String(currentUser?.role || "superadmin").toLowerCase();
   const { supportUnreadCount } = useSupportUnread(activeRole);
-  const [isSidebarOpen, setIsSidebarOpen] = useState(window.innerWidth > 768);
+  const [isSidebarOpen, setIsSidebarOpen] = useState(window.innerWidth > 1024);
 
   const sidebarMenus = [
     { label: "Dashboard Super Admin", to: "/dashboardsuperadmin" },
     { label: "Monitoring Admin & User", to: "/superadmin/monitoring"},
+    { label: "Master Data", to: "/superadmin/master-data" },
     { label: "Grafik Barang", to: "/superadmin/grafik-barang" },
     { label: "Grafik Belanja", to: "/superadmin/grafik-belanja" },
     { label: "Approval Pengajuan", to: "/approval" },
+    { label: "Klaim Barang User", to: "/klaim-barang" },
     { label: "Tambah & Kelola User", to: "/tambahuser" },
     { label: "Atur Periode", to: "/periode" },
     { label: "Daftar Barang ATK", to: "/superadmin/daftar-barang" },
@@ -57,7 +59,7 @@ export default function Support() {
         <div className="sidebar-overlay open" onClick={() => setIsSidebarOpen(false)} />
       )}
       <aside className={`sidebar ${isSidebarOpen ? "open" : ""}`}>
-        <SidebarLogo />
+        <SidebarLogo onClose={() => setIsSidebarOpen(false)} />
         <nav className="sidebar-menu">
           {sidebarMenus.map((m) => {
             const isActive = m.active || location.pathname === m.to;
@@ -68,6 +70,7 @@ export default function Support() {
                 className={`menu-item ${isActive ? "active" : ""}`}
                 style={{ cursor: isActive ? "default" : "pointer" }}
                 onClick={() => {
+                  if (window.innerWidth <= 1024) setIsSidebarOpen(false);
                   if (!isActive) navigate(m.to);
                 }}
               >

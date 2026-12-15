@@ -6,11 +6,12 @@ import "../../css/layout.css";
 import "../../css/Barang.css";
 import ImportExcelBarang from "../../components/ImportExcelBarang";
 import RoleSwitcher from "../../components/RoleSwitcher";
+import KelolaMasterSatuanModal from "../../components/KelolaMasterSatuanModal";
+import { FaTags } from "react-icons/fa";
 
 
 
 const API_BASE = import.meta.env.VITE_API_BASE;
-const token = localStorage.getItem("token");
 
 const normalizeRole = (role) =>
   String(role || "")
@@ -47,6 +48,7 @@ import SidebarLogo from "../../components/SidebarLogo";
 import useSupportUnread from "../../hooks/useSupportUnread";
 
 export default function DaftarBarangATKSuperAdmin() {
+  const token = localStorage.getItem("token");
   const navigate = useNavigate();
   const location = useLocation();
   const { supportUnreadCount } = useSupportUnread("superadmin");
@@ -89,6 +91,7 @@ export default function DaftarBarangATKSuperAdmin() {
   const [gambar, setGambar] = useState(null);
   const [excelFile, setExcelFile] = useState(null);
   const [importOpen, setImportOpen] = useState(false);
+  const [masterSatuanOpen, setMasterSatuanOpen] = useState(false);
 
   // Satuan Options State (Backend Persisted)
   const [satuanList, setSatuanList] = useState([]);
@@ -255,18 +258,22 @@ export default function DaftarBarangATKSuperAdmin() {
   const [errors, setErrors] = useState({});
 
   const sidebarMenus = useMemo(() => {
-    return [
-      { label: "Dashboard Super Admin", to: "/dashboardsuperadmin" },
-      { label: "Monitoring Admin & User", to: "/superadmin/monitoring"},
-      { label: "Grafik Barang", to: "/superadmin/grafik-barang" },
-      { label: "Grafik Belanja", to: "/superadmin/grafik-belanja" },
-      { label: "Approval Pengajuan", to: "/approval" },
-      { label: "Tambah & Kelola User", to: "/tambahuser" },
-      { label: "Atur Periode", to: "/periode" },
-      { label: "Daftar Barang ATK", to: "/superadmin/daftar-barang", active: true },
-      { label: "Stock Opname Barang", to: "/stock-opname" },
-      { label: "Support", to: "/support" },
-    ];
+     return [
+        { label: "Dashboard Super Admin", to: "/dashboardsuperadmin"},
+        { label: "Monitoring Admin & User", to: "/superadmin/monitoring" },
+        { label: "Data ATK User", to: "/superadmin/data-atk-user" },
+        { label: "Master Data", to: "/superadmin/master-data"},
+        { label: "Data Barang", to: "/superadmin/data-barang" },
+        { label: "Grafik Belanja", to: "/superadmin/grafik-belanja" },
+        { label: "Approval Pengajuan", to: "/approval" },
+        { label: "Klaim Barang User", to: "/klaim-barang" },
+        { label: "Monitoring Stok Real", to: "/monitoring-stok-real" },
+        { label: "Tambah & Kelola User", to: "/tambahuser" },
+        { label: "Atur Periode", to: "/periode" },
+        { label: "Daftar Barang ATK", to: "/superadmin/daftar-barang", active: true  },
+        { label: "Stock Opname Barang", to: "/stock-opname" },
+        { label: "Support", to: "/support" },
+      ];
   }, []);
 
   const loadBarang = async () => {
@@ -571,7 +578,7 @@ const onDeleteSelected = async () => {
 };
 
   
-  const [isSidebarOpen, setIsSidebarOpen] = useState(window.innerWidth > 768);
+  const [isSidebarOpen, setIsSidebarOpen] = useState(window.innerWidth > 1024);
 
   return (
     <div className="layout">
@@ -584,7 +591,7 @@ const onDeleteSelected = async () => {
         />
       )}
       <aside className={`sidebar ${isSidebarOpen ? "open" : ""}`}>
-        <SidebarLogo />
+        <SidebarLogo onClose={() => setIsSidebarOpen(false)} />
 
         <nav className="sidebar-menu">
           {sidebarMenus.map((m) => {
@@ -656,7 +663,30 @@ const onDeleteSelected = async () => {
             }}
           >
             <span>Daftar Barang</span>
-            <div className="action-buttons" style={{ display: "flex", gap: 8 }}>
+            <div className="action-buttons" style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <button
+              type="button"
+              className="btn-kelola-satuan"
+              onClick={() => setMasterSatuanOpen(true)}
+              style={{
+                padding: "10px 14px",
+                borderRadius: 10,
+                border: "1px solid #0284c7",
+                background: "#f0f9ff",
+                color: "#0369a1",
+                fontWeight: 700,
+                cursor: "pointer",
+                display: "flex",
+                alignItems: "center",
+                gap: 6,
+                fontSize: 13,
+                transition: "all 0.2s",
+              }}
+              title="Kelola & Tambah Satuan Barang"
+            >
+              <FaTags size={14} /> Kelola Satuan
+            </button>
+
             <button
               className="btn-import"
               onClick={() => setImportOpen(true)}
@@ -839,7 +869,7 @@ const onDeleteSelected = async () => {
           {/* MODAL */}
           {modalOpen && (
             <div className="modal-overlay">
-              <div className="modal-box-small" style={{ width: 560 }}>
+              <div className="modal-box-small" style={{ width: "100%", maxWidth: 560 }}>
                 <button className="close-btn-small" onClick={closeModal}>
                   ✖
                 </button>
@@ -888,72 +918,26 @@ const onDeleteSelected = async () => {
                   <label style={{ display: "block", marginTop: 10, marginBottom: 6, fontWeight: 600 }}>
                     Satuan Barang
                   </label>
-                  <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
-                    <select
-                      style={{
-                        flex: 1,
-                        padding: 10,
-                        borderRadius: 10,
-                        border: `1px solid ${errors.satuan ? "#ef4444" : "#ddd"}`,
-                        background: "#ffffff",
-                        fontSize: 14,
-                      }}
-                      value={form.satuan}
-                      onChange={(e) =>
-                        setForm((p) => ({ ...p, satuan: toTitleCase(e.target.value) }))
-                      }
-                    >
-                      {satuanList.map((s) => (
-                        <option key={s.id || s.value} value={s.value}>
-                          {s.value}
-                        </option>
-                      ))}
-                    </select>
-
-                    <button
-                      type="button"
-                      onClick={handleTambahSatuan}
-                      title="Tambah Satuan Barang Baru"
-                      style={{
-                        padding: "9px 12px",
-                        borderRadius: 10,
-                        border: "1px solid #3b82f6",
-                        background: "#eff6ff",
-                        color: "#1d4ed8",
-                        fontWeight: 700,
-                        cursor: "pointer",
-                        fontSize: 13,
-                        display: "flex",
-                        alignItems: "center",
-                        gap: 4,
-                        whiteSpace: "nowrap",
-                      }}
-                    >
-                      Tambah
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={handleHapusSatuan}
-                      title={`Hapus satuan "${form.satuan}"`}
-                      style={{
-                        padding: "9px 12px",
-                        borderRadius: 10,
-                        border: "1px solid #fecaca",
-                        background: "#fef2f2",
-                        color: "#dc2626",
-                        fontWeight: 700,
-                        cursor: "pointer",
-                        fontSize: 13,
-                        display: "flex",
-                        alignItems: "center",
-                        gap: 4,
-                        whiteSpace: "nowrap",
-                      }}
-                    >
-                      Hapus
-                    </button>
-                  </div>
+                  <select
+                    style={{
+                      width: "100%",
+                      padding: 10,
+                      borderRadius: 10,
+                      border: `1px solid ${errors.satuan ? "#ef4444" : "#ddd"}`,
+                      background: "#ffffff",
+                      fontSize: 14,
+                    }}
+                    value={form.satuan}
+                    onChange={(e) =>
+                      setForm((p) => ({ ...p, satuan: toTitleCase(e.target.value) }))
+                    }
+                  >
+                    {satuanList.map((s) => (
+                      <option key={s.id || s.value} value={s.value}>
+                        {s.value}
+                      </option>
+                    ))}
+                  </select>
 
                   {errors.satuan && (
                     <div style={{ color: "#ef4444", marginTop: 6 }}>{errors.satuan}</div>
@@ -1072,6 +1056,18 @@ const onDeleteSelected = async () => {
           onSubmit={handleImportExcel}
         />
         )}
+
+        <KelolaMasterSatuanModal
+          isOpen={masterSatuanOpen}
+          onClose={() => setMasterSatuanOpen(false)}
+          onUpdate={(newVal) => {
+            loadSatuanOptions();
+            if (newVal) {
+              setForm((p) => ({ ...p, satuan: newVal }));
+            }
+          }}
+          currentSelected={form.satuan}
+        />
         </section>
       </main>
     </div>

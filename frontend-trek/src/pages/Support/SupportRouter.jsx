@@ -9,17 +9,18 @@ const normalizeRole = (role) =>
     .replace(/[\s_]+/g, "");
 
 export default function SupportRouter() {
-  const [role, setRole] = useState("");
-
-  useEffect(() => {
-    const storedUser = localStorage.getItem("user");
-    if (storedUser) {
-      try {
+  const [role] = useState(() => {
+    try {
+      const storedUser = localStorage.getItem("user");
+      if (storedUser) {
         const user = JSON.parse(storedUser);
-        setRole(normalizeRole(user.role));
-      } catch {}
+        return normalizeRole(user?.role);
+      }
+    } catch {
+      // fallback
     }
-  }, []);
+    return "";
+  });
 
   if (role === "user") {
     return <UserSupport />;

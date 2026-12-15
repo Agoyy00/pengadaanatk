@@ -24,10 +24,10 @@ class PengajuanAdminPdfController extends Controller
             return response()->json(['message' => 'Unauthenticated'], 401);
         }
 
-        // Role check (ADMIN)
-        if ((int) $user->role_id !== 2) {
+        // Role check (ADMIN & SUPERADMIN)
+        if (!in_array((int) $user->role_id, [1, 2]) && !($user->isAdmin() || $user->isSuperAdmin())) {
             return response()->json([
-                'message' => 'Forbidden (Not Admin)',
+                'message' => 'Forbidden (Hanya Admin dan Super Admin yang diizinkan)',
                 'role_id' => $user->role_id
             ], 403);
         }

@@ -7,6 +7,26 @@ import RoleSwitcher from "../../components/RoleSwitcher";
 import SidebarLogo from "../../components/SidebarLogo";
 import Swal from "sweetalert2";
 import useSupportUnread from "../../hooks/useSupportUnread";
+import api from "../../api";
+import {
+  FaTrash,
+  FaCheck,
+  FaTimes,
+  FaUndo,
+  FaEye,
+  FaSearch,
+  FaFilter,
+  FaBuilding,
+  FaExclamationTriangle,
+  FaCheckCircle,
+  FaClock,
+  FaCalendarAlt,
+  FaCheckDouble,
+  FaTimesCircle,
+  FaBoxes,
+  FaUserTie,
+  FaSyncAlt,
+} from "react-icons/fa";
 
 const API_BASE = import.meta.env.VITE_API_BASE;
 
@@ -28,21 +48,25 @@ export default function MonitoringAdminUser({ defaultTab }) {
   const token = localStorage.getItem("token");
 
   const sidebarMenus = useMemo(() => {
-    return [
-      { label: "Dashboard Super Admin", to: "/dashboardsuperadmin" },
-      { label: "Monitoring Admin & User", to: "/superadmin/monitoring", active: true },
-      { label: "Grafik Barang", to: "/superadmin/grafik-barang" },
-      { label: "Grafik Belanja", to: "/superadmin/grafik-belanja" },
-      { label: "Approval Pengajuan", to: "/approval" },
-      { label: "Tambah & Kelola User", to: "/tambahuser" },
-      { label: "Atur Periode", to: "/periode" },
-      { label: "Daftar Barang ATK", to: "/superadmin/daftar-barang" },
-      { label: "Stock Opname Barang", to: "/stock-opname" },
-      { label: "Support", to: "/support" },
-    ];
+     return [
+        { label: "Dashboard Super Admin", to: "/dashboardsuperadmin"},
+        { label: "Monitoring Admin & User", to: "/superadmin/monitoring", active: true },
+        { label: "Data ATK User", to: "/superadmin/data-atk-user" },
+        { label: "Master Data", to: "/superadmin/master-data" },
+        { label: "Data Barang", to: "/superadmin/data-barang" },
+        { label: "Grafik Belanja", to: "/superadmin/grafik-belanja" },
+        { label: "Approval Pengajuan", to: "/approval" },
+        { label: "Klaim Barang User", to: "/klaim-barang" },
+        { label: "Monitoring Stok Real", to: "/monitoring-stok-real" },
+        { label: "Tambah & Kelola User", to: "/tambahuser" },
+        { label: "Atur Periode", to: "/periode" },
+        { label: "Daftar Barang ATK", to: "/superadmin/daftar-barang" },
+        { label: "Stock Opname Barang", to: "/stock-opname" },
+        { label: "Support", to: "/support" },
+      ];
   }, []);
 
-  const [isSidebarOpen, setIsSidebarOpen] = useState(window.innerWidth > 768);
+  const [isSidebarOpen, setIsSidebarOpen] = useState(window.innerWidth > 1024);
 
   // =========================================================
   // 🔹 STATE UNTUK MONITORING ADMIN
@@ -61,12 +85,26 @@ export default function MonitoringAdminUser({ defaultTab }) {
   const [loadingUser, setLoadingUser] = useState(true);
   const [userRequests, setUserRequests] = useState([]);
   const [userStockOpnames, setUserStockOpnames] = useState([]);
-  const [searchTermUser, setSearchTermUser] = useState("");
-  const [statusFilterUser, setStatusFilterUser] = useState("all");
+
+  // Modul 1: Filter Pengajuan ATK User
+  const [searchPengajuan, setSearchPengajuan] = useState("");
+  const [unitFilterPengajuan, setUnitFilterPengajuan] = useState("all");
+  const [statusFilterPengajuan, setStatusFilterPengajuan] = useState("all");
   const [selectedUserRequest, setSelectedUserRequest] = useState(null);
   const [deletingId, setDeletingId] = useState(null);
-  const [deletingSoId, setDeletingSoId] = useState(null);
-  const [resettingUserId, setResettingUserId] = useState(null);
+  const [verifyingPengajuanId, setVerifyingPengajuanId] = useState(null);
+
+  // Modul 2: Filter Stock Opname User
+  const [searchStockOpname, setSearchStockOpname] = useState("");
+  const [unitFilterStockOpname, setUnitFilterStockOpname] = useState("all");
+  const [statusFilterStockOpname, setStatusFilterStockOpname] = useState("all");
+
+  // Modul 2: Modal Detail Item Stock Opname Per Unit (Child View)
+  const [selectedUnitName, setSelectedUnitName] = useState(null);
+  const [selectedOpnameItemIds, setSelectedOpnameItemIds] = useState([]);
+  const [searchItemInModal, setSearchItemInModal] = useState("");
+  const [processingItemId, setProcessingItemId] = useState(null);
+  const [bulkProcessing, setBulkProcessing] = useState(false);
 
   // Helper date parsing
   const parseSafeDate = (dateStr) => {
@@ -119,22 +157,18 @@ export default function MonitoringAdminUser({ defaultTab }) {
   const fetchAdminData = async () => {
     try {
       setLoadingAdmin(true);
-      const freshToken = localStorage.getItem("token");
-      const headers = { "Authorization": `Bearer ${freshToken}`, "Accept": "application/json" };
 
       const [resUsers, resLogs, resUserReqs, resSO] = await Promise.all([
-        fetch(`${API_BASE}/users`, { headers }),
-        fetch(`${API_BASE}/monitoring/admin`, { headers }),
-        fetch(`${API_BASE}/monitoring/user`, { headers }),
-        fetch(`${API_BASE}/stock-opname`, { headers }),
+        api.get('/users'),
+        api.get('/monitoring/admin'),
+        api.get('/monitoring/user'),
+        api.get('/stock-opname'),
       ]);
 
-      const [dataUsers, dataLogs, dataUserReqs, dataSO] = await Promise.all([
-        resUsers.json(),
-        resLogs.json(),
-        resUserReqs.json(),
-        resSO.json(),
-      ]);
+      const dataUsers = resUsers.data;
+      const dataLogs = resLogs.data;
+      const dataUserReqs = resUserReqs.data;
+      const dataSO = resSO.data;
 
       const adminUsers = Array.isArray(dataUsers)
         ? dataUsers.filter((u) => u.role_id === 2 || (u.role && u.role.name === "admin"))
@@ -231,18 +265,14 @@ export default function MonitoringAdminUser({ defaultTab }) {
   const fetchUserData = async () => {
     try {
       setLoadingUser(true);
-      const freshToken = localStorage.getItem("token");
-      const headers = { "Authorization": `Bearer ${freshToken}`, "Accept": "application/json" };
 
       const [res, resSO] = await Promise.all([
-        fetch(`${API_BASE}/monitoring/user`, { headers }),
-        fetch(`${API_BASE}/stock-opname`, { headers }),
+        api.get('/monitoring/user'),
+        api.get('/stock-opname'),
       ]);
 
-      const [data, dataSO] = await Promise.all([
-        res.json(),
-        resSO.json(),
-      ]);
+      const data = res.data;
+      const dataSO = resSO.data;
 
       if (data.success) setUserRequests(data.requests || []);
       if (dataSO.success) setUserStockOpnames(dataSO.data || []);
@@ -291,16 +321,48 @@ export default function MonitoringAdminUser({ defaultTab }) {
     });
   }, [admins, searchTermAdmin]);
 
-  // Handlers untuk User Actions
-  const handleDeleteRequest = async (req) => {
+  // =========================================================
+  // 🔹 LOGIKA & HANDLERS MONITORING USER
+  // =========================================================
+
+  // Daftar seluruh unit/fakultas yang tersedia dari data riil
+  const allAvailableUnits = useMemo(() => {
+    const unitSet = new Set();
+    userRequests.forEach((r) => {
+      if (r.unit) unitSet.add(r.unit.trim());
+    });
+    userStockOpnames.forEach((s) => {
+      if (s.unit) unitSet.add(s.unit.trim());
+      else if (s.user?.unit) unitSet.add(s.user.unit.trim());
+    });
+    return Array.from(unitSet).filter(Boolean).sort();
+  }, [userRequests, userStockOpnames]);
+
+  // 1. Force Delete Pengajuan ATK (Superadmin - Semua Status)
+  const handleForceDeleteRequest = async (req) => {
     const result = await Swal.fire({
-      title: "Hapus Pengajuan?",
-      html: `Anda akan menghapus pengajuan <b>${req.nama_pemohon}</b> (${req.tahun_akademik}).<br>Tindakan ini tidak dapat dibatalkan.`,
+      title: "Hapus Pengajuan (Force Delete)?",
+      html: `
+        <div style="text-align: left; font-size: 13px; line-height: 1.5;">
+          <p style="margin: 0 0 10px 0; color: #1e293b;">
+            Apakah Anda yakin ingin menghapus data pengajuan oleh <b>${req.nama_pemohon}</b>?
+          </p>
+          <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px 12px; margin-bottom: 12px;">
+            <div>Unit / Fakultas: <b>${req.unit || "-"}</b></div>
+            <div>Tahun Akademik: <b>${req.tahun_akademik || "-"}</b></div>
+            <div>Status Saat Ini: <span style="font-weight: 700; color: #dc2626;">${formatStatus(req.status)}</span></div>
+            <div>Total Nilai: <b>${formatRupiah(req.total_nilai || 0)}</b> (${req.total_jumlah_diajukan || (req.items ? req.items.length : 0)} item)</div>
+          </div>
+          <div style="background: #fef2f2; border: 1px solid #fecaca; color: #dc2626; border-radius: 6px; padding: 8px 10px; font-size: 12px; font-weight: 600;">
+            ⚠️ <b>Akses Superadmin:</b> Pengajuan di segala kondisi status (belum diproses, sedang diproses, maupun sebagian diklaim) akan dihapus secara permanen beserta data serah terima / klaim terkait. Tindakan ini tidak dapat dibatalkan.
+          </div>
+        </div>
+      `,
       icon: "warning",
       showCancelButton: true,
       confirmButtonColor: "#dc2626",
       cancelButtonColor: "#64748b",
-      confirmButtonText: "Ya, Hapus",
+      confirmButtonText: "Ya, Hapus Permanen",
       cancelButtonText: "Batal",
     });
 
@@ -308,121 +370,123 @@ export default function MonitoringAdminUser({ defaultTab }) {
 
     try {
       setDeletingId(req.id);
-      const res = await fetch(`${API_BASE}/pengajuan/${req.id}`, {
-        method: "DELETE",
-        headers: { Authorization: `Bearer ${token}`, Accept: "application/json" }
-      });
-      const data = await res.json();
-      if (!res.ok || data.success === false) {
+      const res = await api.delete(`/pengajuan/${req.id}?force=true`);
+      const data = res.data;
+      if (data.success === false) {
         throw new Error(data.message || "Gagal menghapus pengajuan");
       }
       setUserRequests((prev) => prev.filter((r) => r.id !== req.id));
-      setSelectedUserRequest(null);
+      if (selectedUserRequest && selectedUserRequest.id === req.id) {
+        setSelectedUserRequest(null);
+      }
 
       Swal.fire({
         icon: "success",
-        title: "Terhapus",
-        text: "Pengajuan berhasil dihapus.",
-        timer: 1500,
-        showConfirmButton: false
+        title: "Pengajuan Terhapus",
+        text: "Data pengajuan berhasil dihapus dari sistem.",
+        timer: 1600,
+        showConfirmButton: false,
       });
     } catch (err) {
-      Swal.fire({ icon: "error", title: "Gagal", text: err.message || "Terjadi kesalahan." });
+      Swal.fire({
+        icon: "error",
+        title: "Gagal Menghapus",
+        text: err.response?.data?.message || err.message || "Terjadi kesalahan saat menghapus pengajuan.",
+      });
     } finally {
       setDeletingId(null);
     }
   };
 
-  const handleDeleteStockOpname = async (so) => {
-    const result = await Swal.fire({
-      title: "Hapus Laporan Stock Opname?",
-      html: `Anda akan menghapus laporan stock opname <b>${so.barang?.nama || 'Barang'}</b> oleh <b>${so.user?.name || 'User'}</b>.<br>Tindakan ini tidak dapat dibatalkan.`,
-      icon: "warning",
-      showCancelButton: true,
-      confirmButtonColor: "#dc2626",
-      cancelButtonColor: "#64748b",
-      confirmButtonText: "Ya, Hapus",
-      cancelButtonText: "Batal",
-    });
-
-    if (!result.isConfirmed) return;
-
-    try {
-      setDeletingSoId(so.id);
-      const res = await fetch(`${API_BASE}/stock-opname/${so.id}`, {
-        method: "DELETE",
-        headers: { Authorization: `Bearer ${token}`, Accept: "application/json" }
-      });
-      const data = await res.json();
-      if (!res.ok || data.success === false) {
-        throw new Error(data.message || "Gagal menghapus laporan stock opname");
-      }
-      setUserStockOpnames((prev) => prev.filter((s) => s.id !== so.id));
-
+  const handleVerifyRequest = async (req) => {
+    const isAlreadyVerified = req.status === "diverifikasi_admin" || req.status === "diproses";
+    if (isAlreadyVerified) {
       Swal.fire({
-        icon: "success",
-        title: "Terhapus",
-        text: "Laporan stock opname berhasil dihapus.",
-        timer: 1500,
-        showConfirmButton: false
+        icon: "info",
+        title: "Sudah Diverifikasi",
+        text: `Pengajuan #${req.id} milik ${req.nama_pemohon} sudah berada dalam status diverifikasi dan telah siap di antrean Approval Pengajuan.`,
       });
-    } catch (err) {
-      Swal.fire({ icon: "error", title: "Gagal", text: err.message || "Terjadi kesalahan." });
-    } finally {
-      setDeletingSoId(null);
+      return;
     }
-  };
 
-  const handleResetUnit = async (req) => {
-    const userId = req.user?.id;
-    if (!userId) {
-      Swal.fire("Error", "Data user tidak ditemukan.", "error");
+    const isAlreadyApproved = req.status === "disetujui" || req.status === "selesai" || req.status === "sebagian_diklaim";
+    if (isAlreadyApproved) {
+      Swal.fire({
+        icon: "info",
+        title: "Sudah Disetujui",
+        text: `Pengajuan #${req.id} sudah disetujui / diproses lebih lanjut (${formatStatus(req.status)}).`,
+      });
       return;
     }
 
     const result = await Swal.fire({
-      title: "Reset Unit User?",
-      html: `Unit milik <b>${req.nama_pemohon}</b> akan direset.<br>User akan bisa memilih unit baru saat submit berikutnya.`,
-      icon: "warning",
+      title: "Verifikasi Pengajuan?",
+      html: `
+        <div style="text-align: left; font-size: 13.5px; color: #334155; line-height: 1.5;">
+          <p>Apakah Anda yakin ingin memverifikasi kelayakan data pengajuan ini?</p>
+          <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px 12px; margin-top: 8px;">
+            <div><strong>ID Pengajuan:</strong> #${req.id}</div>
+            <div><strong>Pemohon:</strong> ${req.nama_pemohon}</div>
+            <div><strong>Unit / Fakultas:</strong> ${req.unit || "-"}</div>
+            <div><strong>Total Nilai:</strong> ${formatRupiah(req.total_nilai || 0)}</div>
+          </div>
+          <p style="margin-top: 10px; font-size: 12px; color: #0284c7;">
+            💡 <em>Setelah diverifikasi, berkas akan diteruskan ke menu <strong>Approval Pengajuan</strong> untuk tahap persetujuan final anggaran.</em>
+          </p>
+        </div>
+      `,
+      icon: "question",
       showCancelButton: true,
-      confirmButtonColor: "#2563eb",
+      confirmButtonColor: "#16a34a",
       cancelButtonColor: "#64748b",
-      confirmButtonText: "Ya, Reset",
+      confirmButtonText: "Ya, Verifikasi",
       cancelButtonText: "Batal",
     });
 
     if (!result.isConfirmed) return;
 
     try {
-      setResettingUserId(userId);
-      const res = await fetch(`${API_BASE}/users/${userId}/reset-unit`, {
-        method: "POST",
-        headers: { Authorization: `Bearer ${token}`, Accept: "application/json" }
+      setVerifyingPengajuanId(req.id);
+      const res = await api.patch(`/pengajuan/${req.id}/status`, {
+        user_id: currentUser?.id || 1,
+        status: "diverifikasi_admin",
       });
-      const data = await res.json();
-      if (!res.ok || data.success === false) {
-        throw new Error(data.message || "Gagal mereset unit user.");
-      }
 
-      Swal.fire({
-        icon: "success",
-        title: "Unit Direset",
-        text: `Unit ${req.nama_pemohon} berhasil direset.`,
-        timer: 1500,
-        showConfirmButton: false
-      });
+      if (res.data?.success !== false) {
+        setUserRequests((prev) =>
+          prev.map((r) =>
+            r.id === req.id ? { ...r, status: "diverifikasi_admin" } : r
+          )
+        );
+
+        Swal.fire({
+          icon: "success",
+          title: "Berhasil Diverifikasi",
+          text: `Pengajuan #${req.id} milik ${req.nama_pemohon} berhasil diverifikasi dan siap diproses di menu Approval.`,
+          timer: 2000,
+          showConfirmButton: false,
+        });
+      } else {
+        throw new Error(res.data?.message || "Gagal memverifikasi pengajuan.");
+      }
     } catch (err) {
-      Swal.fire({ icon: "error", title: "Gagal", text: err.message || "Terjadi kesalahan." });
+      Swal.fire({
+        icon: "error",
+        title: "Gagal Verifikasi",
+        text: err.response?.data?.message || err.message || "Terjadi kesalahan saat memverifikasi pengajuan.",
+      });
     } finally {
-      setResettingUserId(null);
+      setVerifyingPengajuanId(null);
     }
   };
 
   const getStatusBadgeClass = (status) => {
     switch (status) {
       case "diajukan": case "pending": return "badge-warning";
-      case "diverifikasi_admin": case "verified": return "badge-info";
+      case "diproses": case "diverifikasi_admin": case "verified": return "badge-info";
       case "disetujui": case "approved": return "badge-success";
+      case "sebagian_diklaim": case "sebagian": return "badge-orange-premium";
+      case "selesai": return "badge-green-premium";
       case "ditolak_admin": case "ditolak": case "rejected": return "badge-danger";
       case "direvisi": return "badge-secondary";
       default: return "badge-primary";
@@ -434,33 +498,522 @@ export default function MonitoringAdminUser({ defaultTab }) {
     return status.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
   };
 
+  const renderItemClaimStatus = (item, reqStatus) => {
+    const targetQty = item.jumlah_disetujui !== null ? Number(item.jumlah_disetujui) : Number(item.jumlah_diajukan || 0);
+
+    if (targetQty <= 0) {
+      return (
+        <span style={{ color: "#94a3b8", fontSize: "12px", fontStyle: "italic" }}>
+          Tidak Disetujui
+        </span>
+      );
+    }
+
+    let claimedQty = 0;
+    if (item.is_claimed) {
+      claimedQty = targetQty;
+    } else if (reqStatus === "selesai") {
+      claimedQty = targetQty;
+    } else if (Number(item.jumlah_diambil_kumulatif) > 0 && Number(item.jumlah_diambil_kumulatif) < targetQty) {
+      claimedQty = Number(item.jumlah_diambil_kumulatif);
+    } else {
+      claimedQty = 0;
+    }
+
+    let badgeText = "Belum Diklaim";
+    let badgeStyle = {
+      background: "#f1f5f9",
+      color: "#64748b",
+      border: "1px solid #cbd5e1",
+    };
+    let ratioColor = "#64748b";
+    let icon = <FaClock size={10} />;
+
+    if (claimedQty >= targetQty && targetQty > 0) {
+      badgeText = "Sudah Diklaim";
+      badgeStyle = {
+        background: "#dcfce7",
+        color: "#15803d",
+        border: "1px solid #86efac",
+      };
+      ratioColor = "#15803d";
+      icon = <FaCheckCircle size={10} />;
+    } else if (claimedQty > 0 && claimedQty < targetQty) {
+      badgeText = "Sebagian Diklaim";
+      badgeStyle = {
+        background: "#fef3c7",
+        color: "#b45309",
+        border: "1px solid #fde68a",
+      };
+      ratioColor = "#b45309";
+      icon = <FaClock size={10} />;
+    }
+
+    const claimerName = item.claimed_by?.name || item.claimedBy?.name || null;
+    const claimedAtFormatted = item.claimed_at ? new Date(item.claimed_at).toLocaleDateString("id-ID", {
+      day: "numeric", month: "short", year: "numeric"
+    }) : null;
+
+    return (
+      <div style={{ textAlign: "center", display: "flex", flexDirection: "column", alignItems: "center", gap: "3px" }}>
+        <div style={{ fontSize: "13px", fontWeight: "800", color: ratioColor, letterSpacing: "0.01em" }}>
+          {claimedQty} <span style={{ fontWeight: "400", color: "#94a3b8" }}>/</span> {targetQty}
+        </div>
+        <span
+          style={{
+            display: "inline-flex",
+            alignItems: "center",
+            gap: "4px",
+            padding: "2px 8px",
+            borderRadius: "9999px",
+            fontSize: "11px",
+            fontWeight: "700",
+            ...badgeStyle,
+          }}
+        >
+          {icon} {badgeText}
+        </span>
+        {claimedAtFormatted && (
+          <span
+            style={{ fontSize: "10px", color: "#64748b", marginTop: "1px" }}
+            title={claimerName ? `Diverifikasi klaim oleh: ${claimerName}` : undefined}
+          >
+            {claimedAtFormatted}
+          </span>
+        )}
+      </div>
+    );
+  };
+
+  // Filter Pengajuan ATK User
   const filteredUserRequests = useMemo(() => {
     return userRequests.filter((req) => {
-      const matchSearch =
-        (req.nama_pemohon || "").toLowerCase().includes(searchTermUser.toLowerCase()) ||
-        (req.unit || "").toLowerCase().includes(searchTermUser.toLowerCase()) ||
-        (req.jabatan || "").toLowerCase().includes(searchTermUser.toLowerCase());
-      const matchStatus = statusFilterUser === "all" || req.status === statusFilterUser;
-      return matchSearch && matchStatus;
+      // 1. Filter Unit
+      if (unitFilterPengajuan !== "all" && req.unit !== unitFilterPengajuan) {
+        return false;
+      }
+      // 2. Filter Status
+      if (statusFilterPengajuan !== "all") {
+        const s = (req.status || "").toLowerCase();
+        const f = statusFilterPengajuan.toLowerCase();
+        if (f === "diajukan" && !["diajukan", "pending", "draft"].includes(s)) return false;
+        if (f === "diproses" && !["diproses", "diverifikasi_admin", "proses"].includes(s)) return false;
+        if (f === "disetujui" && !["disetujui", "approved"].includes(s)) return false;
+        if (f === "sebagian_diklaim" && !s.includes("sebagian")) return false;
+        if (f === "selesai" && !["selesai", "completed"].includes(s)) return false;
+        if (f === "ditolak" && !["ditolak", "ditolak_admin", "rejected"].includes(s)) return false;
+        if (f === "direvisi" && s !== "direvisi") return false;
+        if (!["diajukan", "diproses", "disetujui", "sebagian_diklaim", "selesai", "ditolak", "direvisi"].includes(f) && s !== f) {
+          return false;
+        }
+      }
+      // 3. Search: nama pemohon, user email, unit, jabatan, atau nama barang diajukan
+      if (searchPengajuan.trim()) {
+        const q = searchPengajuan.toLowerCase().trim();
+        const matchPemohon = (req.nama_pemohon || "").toLowerCase().includes(q) ||
+                             (req.user?.name || "").toLowerCase().includes(q) ||
+                             (req.user?.email || "").toLowerCase().includes(q);
+        const matchUnit = (req.unit || "").toLowerCase().includes(q);
+        const matchJabatan = (req.jabatan || "").toLowerCase().includes(q);
+        const matchBarang = (req.items || []).some(
+          (item) => (item.barang?.nama || "").toLowerCase().includes(q) || (item.barang?.kode || "").toLowerCase().includes(q)
+        );
+        if (!matchPemohon && !matchUnit && !matchJabatan && !matchBarang) {
+          return false;
+        }
+      }
+      return true;
     });
-  }, [userRequests, searchTermUser, statusFilterUser]);
+  }, [userRequests, unitFilterPengajuan, statusFilterPengajuan, searchPengajuan]);
 
-  const filteredUserStockOpnames = useMemo(() => {
+  // Kelompokkan pengajuan per unit/fakultas
+  const groupedUserRequests = useMemo(() => {
+    const groups = {};
+    filteredUserRequests.forEach((req) => {
+      const u = req.unit ? req.unit.trim() : "Unit Lainnya";
+      if (!groups[u]) {
+        groups[u] = {
+          unit: u,
+          requests: [],
+          totalNilai: 0,
+          totalItems: 0,
+        };
+      }
+      groups[u].requests.push(req);
+      groups[u].totalNilai += Number(req.total_nilai || 0);
+      groups[u].totalItems += Number(req.total_jumlah_diajukan || (req.items ? req.items.length : 0));
+    });
+    return Object.values(groups).sort((a, b) => a.unit.localeCompare(b.unit));
+  }, [filteredUserRequests]);
+
+  // Filter item Stock Opname
+  const filteredStockOpnameItems = useMemo(() => {
     return userStockOpnames.filter((so) => {
-      const userName = so.user?.name || "";
-      const barangName = so.barang?.nama || "";
-      const matchSearch =
-        userName.toLowerCase().includes(searchTermUser.toLowerCase()) ||
-        barangName.toLowerCase().includes(searchTermUser.toLowerCase());
-      const matchStatus = statusFilterUser === "all" || so.status === statusFilterUser;
-      return matchSearch && matchStatus;
+      const unitName = (so.unit || so.user?.unit || "Unit Lainnya").trim();
+      // 1. Unit filter
+      if (unitFilterStockOpname !== "all" && unitName !== unitFilterStockOpname) {
+        return false;
+      }
+      // 2. Status filter
+      if (statusFilterStockOpname !== "all") {
+        const s = (so.status || "").toLowerCase();
+        if (statusFilterStockOpname === "pending" && s !== "pending") return false;
+        if (statusFilterStockOpname === "verified" && s !== "verified") return false;
+        if (statusFilterStockOpname === "approved" && s !== "approved") return false;
+        if (statusFilterStockOpname === "rejected" && s !== "rejected" && s !== "ditolak") return false;
+        if (statusFilterStockOpname === "selisih" && Number(so.selisih || 0) === 0) return false;
+        if (statusFilterStockOpname === "sesuai" && Number(so.selisih || 0) !== 0) return false;
+      }
+      // 3. Pencarian
+      if (searchStockOpname.trim()) {
+        const q = searchStockOpname.toLowerCase().trim();
+        const matchUnit = unitName.toLowerCase().includes(q);
+        const matchUser = (so.user?.name || "").toLowerCase().includes(q) || (so.user?.email || "").toLowerCase().includes(q);
+        const matchBarang = (so.barang?.nama || "").toLowerCase().includes(q) || (so.barang?.kode || "").toLowerCase().includes(q);
+        if (!matchUnit && !matchUser && !matchBarang) return false;
+      }
+      return true;
     });
-  }, [userStockOpnames, searchTermUser, statusFilterUser]);
+  }, [userStockOpnames, unitFilterStockOpname, statusFilterStockOpname, searchStockOpname]);
 
-  const uniqueUserStatuses = useMemo(() => {
-    const statuses = [...userRequests.map((r) => r.status), ...userStockOpnames.map((s) => s.status)];
-    return ["all", ...new Set(statuses)];
-  }, [userRequests, userStockOpnames]);
+  // Kelompokkan Stock Opname per Unit (Parent Table)
+  const unitStockOpnamesGrouped = useMemo(() => {
+    const groups = {};
+
+    filteredStockOpnameItems.forEach((so) => {
+      const unitName = (so.unit || so.user?.unit || "Unit Lainnya").trim();
+      if (!groups[unitName]) {
+        groups[unitName] = {
+          unit: unitName,
+          items: [],
+          usersMap: {},
+          totalSelisihNet: 0,
+          itemsWithSelisih: 0,
+          latestDate: null,
+        };
+      }
+      const grp = groups[unitName];
+      grp.items.push(so);
+
+      if (so.user) {
+        grp.usersMap[so.user.id] = so.user.name || so.user.email;
+      }
+
+      const selisih = Number(so.selisih || 0);
+      grp.totalSelisihNet += selisih;
+      if (selisih !== 0) {
+        grp.itemsWithSelisih++;
+      }
+
+      const d = parseSafeDate(so.created_at);
+      if (!grp.latestDate || d > grp.latestDate) {
+        grp.latestDate = d;
+      }
+    });
+
+    return Object.values(groups).map((grp) => {
+      const userNames = Object.values(grp.usersMap);
+      const totalItems = grp.items.length;
+      const pendingCount = grp.items.filter((i) => i.status === "pending").length;
+      const verifiedCount = grp.items.filter((i) => i.status === "verified").length;
+      const approvedCount = grp.items.filter((i) => i.status === "approved").length;
+      const rejectedCount = grp.items.filter((i) => i.status === "rejected" || i.status === "ditolak").length;
+
+      let overallStatus = "pending";
+      let statusLabel = "Menunggu Verifikasi";
+      let statusBadge = "badge-warning";
+
+      if (approvedCount === totalItems) {
+        overallStatus = "approved";
+        statusLabel = "Semua Disetujui";
+        statusBadge = "badge-success";
+      } else if (verifiedCount + approvedCount === totalItems) {
+        overallStatus = "verified";
+        statusLabel = "Semua Terverifikasi";
+        statusBadge = "badge-info";
+      } else if (rejectedCount === totalItems) {
+        overallStatus = "rejected";
+        statusLabel = "Semua Ditolak";
+        statusBadge = "badge-danger";
+      } else if (verifiedCount > 0 || approvedCount > 0) {
+        overallStatus = "partial";
+        statusLabel = `${verifiedCount + approvedCount}/${totalItems} Terverifikasi`;
+        statusBadge = "badge-info";
+      }
+
+      return {
+        unit: grp.unit,
+        userNames: userNames.length > 0 ? userNames.join(", ") : "Staf Unit",
+        totalBarang: totalItems,
+        totalSelisihNet: grp.totalSelisihNet,
+        itemsWithSelisih: grp.itemsWithSelisih,
+        overallStatus,
+        statusLabel,
+        statusBadge,
+        waktuInput: grp.latestDate ? formatDateTimeIndo(grp.latestDate) : "-",
+        items: grp.items,
+        ids: grp.items.map((i) => i.id),
+      };
+    }).sort((a, b) => a.unit.localeCompare(b.unit));
+  }, [filteredStockOpnameItems]);
+
+  // Selected Unit Data for Child View Modal
+  const selectedUnitOpname = useMemo(() => {
+    if (!selectedUnitName) return null;
+    return unitStockOpnamesGrouped.find((u) => u.unit === selectedUnitName) || null;
+  }, [unitStockOpnamesGrouped, selectedUnitName]);
+
+  // Filter barang di dalam Modal Detail Unit
+  const modalDisplayItems = useMemo(() => {
+    if (!selectedUnitOpname) return [];
+    if (!searchItemInModal.trim()) return selectedUnitOpname.items;
+    const q = searchItemInModal.toLowerCase().trim();
+    return selectedUnitOpname.items.filter((i) => {
+      const nama = (i.barang?.nama || "").toLowerCase();
+      const kode = (i.barang?.kode || "").toLowerCase();
+      const ket = (i.keterangan || "").toLowerCase();
+      return nama.includes(q) || kode.includes(q) || ket.includes(q);
+    });
+  }, [selectedUnitOpname, searchItemInModal]);
+
+  // Aksi Hapus Seluruh Opname Unit (Parent Action)
+  const handleDeleteAllUnitOpname = async (unitGroup) => {
+    const result = await Swal.fire({
+      title: "Hapus Seluruh Opname Unit?",
+      html: `
+        <div style="text-align: left; font-size: 13.5px; line-height: 1.5;">
+          <p>Anda akan menghapus seluruh <b>${unitGroup.totalBarang} laporan stock opname</b> milik <b>${unitGroup.unit}</b>.</p>
+          <div style="background: #fef2f2; border: 1px solid #fecaca; color: #dc2626; border-radius: 6px; padding: 8px 10px; font-size: 12px; font-weight: 600;">
+            ⚠️ <b>Tindakan Permanen:</b> Seluruh batch laporan opname unit ini akan dihapus dari sistem.
+          </div>
+        </div>
+      `,
+      icon: "warning",
+      showCancelButton: true,
+      confirmButtonColor: "#dc2626",
+      cancelButtonColor: "#64748b",
+      confirmButtonText: "Ya, Hapus Seluruhnya",
+      cancelButtonText: "Batal",
+    });
+
+    if (!result.isConfirmed) return;
+
+    try {
+      const res = await api.delete("/stock-opname/bulk-delete", {
+        data: { ids: unitGroup.ids },
+      });
+      if (res.data.success) {
+        setUserStockOpnames((prev) => prev.filter((item) => !unitGroup.ids.includes(item.id)));
+        if (selectedUnitName === unitGroup.unit) {
+          setSelectedUnitName(null);
+        }
+        Swal.fire({
+          icon: "success",
+          title: "Opname Unit Terhapus",
+          text: `Seluruh laporan stock opname milik ${unitGroup.unit} berhasil dihapus.`,
+          timer: 1600,
+          showConfirmButton: false,
+        });
+      }
+    } catch (err) {
+      Swal.fire({
+        icon: "error",
+        title: "Gagal Menghapus",
+        text: err.response?.data?.message || err.message || "Terjadi kesalahan saat menghapus laporan stock opname unit.",
+      });
+    }
+  };
+
+  // Aksi Verifikasi Item Stock Opname (Child Action)
+  const handleVerifyStockOpnameItem = async (item) => {
+    if (item.status === "verified") {
+      Swal.fire({
+        icon: "info",
+        title: "Sudah Terverifikasi",
+        text: `Laporan stock opname untuk ${item.barang?.nama || 'Barang'} sudah berstatus terverifikasi valid.`,
+      });
+      return;
+    }
+
+    const result = await Swal.fire({
+      title: "Verifikasi Item Stock Opname?",
+      html: `
+        <div style="text-align: left; font-size: 13.5px; line-height: 1.5;">
+          <p>Barang: <b>${item.barang?.nama || 'Barang'}</b></p>
+          <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px 12px; margin-bottom: 12px;">
+            <div>Stok Fisik: <b>${item.stok_fisik}</b> • Stok Sistem: <b>${item.stok_sistem}</b></div>
+            <div>Selisih: <b style="color: ${item.selisih < 0 ? '#dc2626' : '#16a34a'};">${item.selisih === 0 ? '0 (Sesuai)' : item.selisih}</b></div>
+            <div>Status Saat Ini: <b>${formatStatus(item.status)}</b></div>
+          </div>
+          <p style="font-size: 13px; color: #0284c7; margin: 0;">
+            Aksi ini memvalidasi kecocokan data fisik dan sistem menjadi status <b>Terverifikasi</b>.
+          </p>
+        </div>
+      `,
+      icon: "question",
+      showCancelButton: true,
+      confirmButtonColor: "#16a34a",
+      cancelButtonColor: "#64748b",
+      confirmButtonText: "Ya, Verifikasi",
+      cancelButtonText: "Batal",
+    });
+
+    if (!result.isConfirmed) return;
+
+    try {
+      setProcessingItemId(item.id);
+      const res = await api.patch(`/stock-opname/${item.id}/verify`, {
+        stok_fisik: item.stok_fisik,
+      });
+      if (res.data?.success) {
+        setUserStockOpnames((prev) =>
+          prev.map((s) => (s.id === item.id ? { ...s, status: "verified", hasil_verifikasi: item.stok_fisik } : s))
+        );
+        Swal.fire({
+          icon: "success",
+          title: "Terverifikasi!",
+          text: `Laporan stock opname ${item.barang?.nama || 'Barang'} berhasil diverifikasi.`,
+          timer: 1600,
+          showConfirmButton: false,
+        });
+      } else {
+        throw new Error(res.data?.message || "Gagal memverifikasi item.");
+      }
+    } catch (err) {
+      Swal.fire({
+        icon: "error",
+        title: "Gagal Verifikasi",
+        text: err.response?.data?.message || err.message || "Terjadi kesalahan saat memverifikasi item.",
+      });
+    } finally {
+      setProcessingItemId(null);
+    }
+  };
+
+  // Aksi Hapus Item Tunggal (Child Action)
+  const handleDeleteSingleStockOpname = async (item) => {
+    const result = await Swal.fire({
+      title: "Hapus Item Stock Opname?",
+      html: `Anda akan menghapus laporan stock opname untuk <b>${item.barang?.nama || 'Barang'}</b>.<br>Tindakan ini tidak dapat dibatalkan.`,
+      icon: "warning",
+      showCancelButton: true,
+      confirmButtonColor: "#dc2626",
+      cancelButtonColor: "#64748b",
+      confirmButtonText: "Ya, Hapus",
+      cancelButtonText: "Batal",
+    });
+
+    if (!result.isConfirmed) return;
+
+    try {
+      setProcessingItemId(item.id);
+      const res = await api.delete(`/stock-opname/${item.id}`);
+      if (res.data.success) {
+        setUserStockOpnames((prev) => prev.filter((s) => s.id !== item.id));
+        setSelectedOpnameItemIds((prev) => prev.filter((id) => id !== item.id));
+        Swal.fire({
+          icon: "success",
+          title: "Terhapus",
+          text: "Item stock opname berhasil dihapus.",
+          timer: 1400,
+          showConfirmButton: false,
+        });
+      }
+    } catch (err) {
+      Swal.fire({ icon: "error", title: "Gagal Menghapus", text: err.response?.data?.message || err.message });
+    } finally {
+      setProcessingItemId(null);
+    }
+  };
+
+  // Bulk Actions dalam Child View Modal
+  const handleBulkAction = async (action) => {
+    if (selectedOpnameItemIds.length === 0) return;
+
+    let actionName = "Verifikasi";
+    if (action === "approve") actionName = "Setujui (Approval Stok)";
+    if (action === "reject") actionName = "Tolak";
+    if (action === "reset") actionName = "Reset ke Pending";
+
+    const result = await Swal.fire({
+      title: `${actionName} ${selectedOpnameItemIds.length} Item?`,
+      text: `Anda akan memproses ${selectedOpnameItemIds.length} item stock opname sekaligus.`,
+      icon: "question",
+      showCancelButton: true,
+      confirmButtonColor: action === "reject" ? "#dc2626" : action === "reset" ? "#d97706" : "#16a34a",
+      cancelButtonColor: "#64748b",
+      confirmButtonText: `Ya, ${actionName}`,
+      cancelButtonText: "Batal",
+    });
+
+    if (!result.isConfirmed) return;
+
+    try {
+      setBulkProcessing(true);
+      const res = await api.post("/stock-opname/bulk-verify", {
+        ids: selectedOpnameItemIds,
+        action: action,
+      });
+
+      if (res.data.success) {
+        const newStatus = action === "approve" ? "approved" : action === "verify" ? "verified" : action === "reject" ? "rejected" : "pending";
+        setUserStockOpnames((prev) =>
+          prev.map((s) => (selectedOpnameItemIds.includes(s.id) ? { ...s, status: newStatus } : s))
+        );
+        setSelectedOpnameItemIds([]);
+        Swal.fire({
+          icon: "success",
+          title: "Aksi Massal Berhasil",
+          text: `${selectedOpnameItemIds.length} item berhasil diproses (${actionName}).`,
+          timer: 1500,
+          showConfirmButton: false,
+        });
+      }
+    } catch (err) {
+      Swal.fire({ icon: "error", title: "Gagal Aksi Massal", text: err.response?.data?.message || err.message });
+    } finally {
+      setBulkProcessing(false);
+    }
+  };
+
+  const handleBulkDeleteItems = async () => {
+    if (selectedOpnameItemIds.length === 0) return;
+
+    const result = await Swal.fire({
+      title: `Hapus ${selectedOpnameItemIds.length} Item Terpilih?`,
+      html: `Anda akan menghapus secara permanen <b>${selectedOpnameItemIds.length} item stock opname</b> yang dipilih.<br><span style="color: #dc2626; font-size: 13px;">Tindakan ini tidak dapat dibatalkan.</span>`,
+      icon: "warning",
+      showCancelButton: true,
+      confirmButtonColor: "#dc2626",
+      cancelButtonColor: "#64748b",
+      confirmButtonText: "Ya, Hapus Terpilih",
+      cancelButtonText: "Batal",
+    });
+
+    if (!result.isConfirmed) return;
+
+    try {
+      setBulkProcessing(true);
+      const res = await api.delete("/stock-opname/bulk-delete", {
+        data: { ids: selectedOpnameItemIds },
+      });
+      if (res.data.success) {
+        setUserStockOpnames((prev) => prev.filter((s) => !selectedOpnameItemIds.includes(s.id)));
+        setSelectedOpnameItemIds([]);
+        Swal.fire({
+          icon: "success",
+          title: "Item Terhapus",
+          text: `${selectedOpnameItemIds.length} item stock opname berhasil dihapus.`,
+          timer: 1500,
+          showConfirmButton: false,
+        });
+      }
+    } catch (err) {
+      Swal.fire({ icon: "error", title: "Gagal Menghapus", text: err.response?.data?.message || err.message });
+    } finally {
+      setBulkProcessing(false);
+    }
+  };
 
   return (
     <div className="layout">
@@ -471,7 +1024,7 @@ export default function MonitoringAdminUser({ defaultTab }) {
         <div className="sidebar-overlay open" onClick={() => setIsSidebarOpen(false)} />
       )}
       <aside className={`sidebar ${isSidebarOpen ? "open" : ""}`}>
-        <SidebarLogo />
+        <SidebarLogo onClose={() => setIsSidebarOpen(false)} />
 
         <nav className="sidebar-menu">
           {sidebarMenus.map((m) => {
@@ -482,7 +1035,10 @@ export default function MonitoringAdminUser({ defaultTab }) {
                 key={m.label}
                 className={`menu-item ${isActive ? "active" : ""}`}
                 style={{ cursor: isActive ? "default" : "pointer" }}
-                onClick={() => { if (!isActive) navigate(m.to); }}
+                onClick={() => {
+                  if (window.innerWidth <= 1024) setIsSidebarOpen(false);
+                  if (!isActive) navigate(m.to);
+                }}
               >
                 {m.label}
                 {isSupport && supportUnreadCount > 0 && (
@@ -771,219 +1327,794 @@ export default function MonitoringAdminUser({ defaultTab }) {
           {/* =================================================== */}
           {activeTab === "user" && (
             <div>
-              {/* CARD PENGAJUAN ATK USER */}
-              <div className="card">
-                <div className="card-title">Daftar Pengajuan ATK User</div>
-                <p style={{ marginBottom: 16 }}>
-                  Halaman ini memantau seluruh usulan ATK yang diajukan oleh user beserta status verifikasinya.
-                </p>
-
-                <div style={{ display: "flex", gap: "12px", marginBottom: "16px", flexWrap: "wrap" }}>
-                  <input
-                    type="text"
-                    placeholder="Cari pemohon, unit, atau barang..."
-                    value={searchTermUser}
-                    onChange={(e) => setSearchTermUser(e.target.value)}
+              {/* SUMMARY STATS BAR */}
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+                  gap: "16px",
+                  marginBottom: "20px",
+                }}
+              >
+                <div
+                  style={{
+                    background: "#ffffff",
+                    borderRadius: "14px",
+                    padding: "16px 20px",
+                    border: "1px solid #e2e8f0",
+                    boxShadow: "0 2px 8px rgba(0,0,0,0.03)",
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "14px",
+                  }}
+                >
+                  <div
                     style={{
-                      padding: "8px 12px",
-                      borderRadius: "6px",
-                      border: "1px solid #cbd5e1",
-                      flex: "1",
-                      minWidth: "200px",
-                      fontSize: "13.5px"
-                    }}
-                  />
-                  <select
-                    value={statusFilterUser}
-                    onChange={(e) => setStatusFilterUser(e.target.value)}
-                    style={{
-                      padding: "8px 12px",
-                      borderRadius: "6px",
-                      border: "1px solid #cbd5e1",
-                      minWidth: "150px",
-                      fontSize: "13.5px"
+                      width: "44px",
+                      height: "44px",
+                      borderRadius: "10px",
+                      background: "#eff6ff",
+                      color: "#2563eb",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      fontSize: "18px",
+                      flexShrink: 0,
                     }}
                   >
-                    {uniqueUserStatuses.map((st) => (
-                      <option key={st} value={st}>
-                        {st === "all" ? "Semua Status" : formatStatus(st)}
-                      </option>
-                    ))}
-                  </select>
+                    <FaBoxes />
+                  </div>
+                  <div>
+                    <div style={{ fontSize: "11px", fontWeight: "700", color: "#64748b", textTransform: "uppercase" }}>
+                      Total Pengajuan ATK
+                    </div>
+                    <div style={{ fontSize: "22px", fontWeight: "800", color: "#0f172a", marginTop: "2px" }}>
+                      {userRequests.length}
+                    </div>
+                    <div style={{ fontSize: "11px", color: "#64748b" }}>
+                      Dari {groupedUserRequests.length} unit / fakultas
+                    </div>
+                  </div>
+                </div>
+
+                <div
+                  style={{
+                    background: "#ffffff",
+                    borderRadius: "14px",
+                    padding: "16px 20px",
+                    border: "1px solid #e2e8f0",
+                    boxShadow: "0 2px 8px rgba(0,0,0,0.03)",
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "14px",
+                  }}
+                >
+                  <div
+                    style={{
+                      width: "44px",
+                      height: "44px",
+                      borderRadius: "10px",
+                      background: "#f0fdf4",
+                      color: "#16a34a",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      fontSize: "18px",
+                      flexShrink: 0,
+                    }}
+                  >
+                    <FaBuilding />
+                  </div>
+                  <div>
+                    <div style={{ fontSize: "11px", fontWeight: "700", color: "#64748b", textTransform: "uppercase" }}>
+                      Opname Per Unit
+                    </div>
+                    <div style={{ fontSize: "22px", fontWeight: "800", color: "#16a34a", marginTop: "2px" }}>
+                      {unitStockOpnamesGrouped.length}
+                    </div>
+                    <div style={{ fontSize: "11px", color: "#64748b" }}>
+                      Total {userStockOpnames.length} barang diopname
+                    </div>
+                  </div>
+                </div>
+
+                <div
+                  style={{
+                    background: "#ffffff",
+                    borderRadius: "14px",
+                    padding: "16px 20px",
+                    border: "1px solid #e2e8f0",
+                    boxShadow: "0 2px 8px rgba(0,0,0,0.03)",
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "14px",
+                  }}
+                >
+                  <div
+                    style={{
+                      width: "44px",
+                      height: "44px",
+                      borderRadius: "10px",
+                      background: "#fff7ed",
+                      color: "#ea580c",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      fontSize: "18px",
+                      flexShrink: 0,
+                    }}
+                  >
+                    <FaExclamationTriangle />
+                  </div>
+                  <div>
+                    <div style={{ fontSize: "11px", fontWeight: "700", color: "#64748b", textTransform: "uppercase" }}>
+                      Unit Ada Selisih Fisik
+                    </div>
+                    <div style={{ fontSize: "22px", fontWeight: "800", color: "#ea580c", marginTop: "2px" }}>
+                      {unitStockOpnamesGrouped.filter((u) => u.itemsWithSelisih > 0).length}
+                    </div>
+                    <div style={{ fontSize: "11px", color: "#64748b" }}>
+                      Perlu penyesuaian stok sistem
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* CARD 1: DAFTAR PENGAJUAN ATK USER */}
+              <div className="card">
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "12px", marginBottom: "16px" }}>
+                  <div>
+                    <div className="card-title" style={{ fontSize: "17px", fontWeight: 700 }}>
+                      Daftar Pengajuan ATK User (Berbasis Unit / Fakultas)
+                    </div>
+                    <p style={{ margin: "4px 0 0 0", color: "#64748b", fontSize: "13px" }}>
+                      Pengelompokan usulan ATK per unit/fakultas, pemantauan status proses, dan akses <b>Force Delete</b> Superadmin di seluruh status.
+                    </p>
+                  </div>
+                </div>
+
+                {/* FILTER CONTROLS PENGAJUAN */}
+                <div
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))",
+                    gap: "12px",
+                    padding: "16px",
+                    background: "#f8fafc",
+                    borderRadius: "12px",
+                    border: "1px solid #e2e8f0",
+                    marginBottom: "20px",
+                    alignItems: "flex-end",
+                  }}
+                >
+                  {/* Filter 1: Dropdown Fakultas / Unit */}
+                  <div>
+                    <label style={{ display: "block", fontSize: "12px", fontWeight: 700, color: "#334155", marginBottom: "6px" }}>
+                      Fakultas / Unit:
+                    </label>
+                    <select
+                      value={unitFilterPengajuan}
+                      onChange={(e) => setUnitFilterPengajuan(e.target.value)}
+                      style={{
+                        width: "100%",
+                        padding: "9px 12px",
+                        borderRadius: "8px",
+                        border: "1px solid #cbd5e1",
+                        fontSize: "13px",
+                        background: "#ffffff",
+                        outline: "none",
+                        color: "#1e293b",
+                        fontWeight: "500",
+                      }}
+                    >
+                      <option value="all">Semua Unit / Fakultas ({allAvailableUnits.length})</option>
+                      {allAvailableUnits.map((u) => (
+                        <option key={u} value={u}>
+                          {u}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {/* Filter 2: Dropdown Status Pengajuan */}
+                  <div>
+                    <label style={{ display: "block", fontSize: "12px", fontWeight: 700, color: "#334155", marginBottom: "6px" }}>
+                      Status Pengajuan:
+                    </label>
+                    <select
+                      value={statusFilterPengajuan}
+                      onChange={(e) => setStatusFilterPengajuan(e.target.value)}
+                      style={{
+                        width: "100%",
+                        padding: "9px 12px",
+                        borderRadius: "8px",
+                        border: "1px solid #cbd5e1",
+                        fontSize: "13px",
+                        background: "#ffffff",
+                        outline: "none",
+                        color: "#1e293b",
+                        fontWeight: "500",
+                      }}
+                    >
+                      <option value="all">Semua Status</option>
+                      <option value="diajukan">Belum Diproses / Diajukan</option>
+                      <option value="diproses">Sedang Diproses (Diverifikasi)</option>
+                      <option value="disetujui">Disetujui</option>
+                      <option value="sebagian_diklaim">Sebagian Diklaim</option>
+                      <option value="selesai">Selesai</option>
+                      <option value="ditolak">Ditolak</option>
+                      <option value="direvisi">Direvisi</option>
+                    </select>
+                  </div>
+
+                  {/* Filter 3: Input Pencarian */}
+                  <div>
+                    <label style={{ display: "block", fontSize: "12px", fontWeight: 700, color: "#334155", marginBottom: "6px" }}>
+                      Cari Pemohon / Unit / Barang:
+                    </label>
+                    <div style={{ position: "relative" }}>
+                      <input
+                        type="text"
+                        placeholder="Cari pemohon, unit, atau barang..."
+                        value={searchPengajuan}
+                        onChange={(e) => setSearchPengajuan(e.target.value)}
+                        style={{
+                          width: "100%",
+                          padding: "9px 12px",
+                          borderRadius: "8px",
+                          border: "1px solid #cbd5e1",
+                          fontSize: "13px",
+                          background: "#ffffff",
+                          outline: "none",
+                          boxSizing: "border-box",
+                        }}
+                      />
+                    </div>
+                  </div>
+
+                  {/* Reset Filter Button */}
+                  {(unitFilterPengajuan !== "all" || statusFilterPengajuan !== "all" || searchPengajuan.trim() !== "") && (
+                    <div style={{ display: "flex", alignItems: "flex-end" }}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setUnitFilterPengajuan("all");
+                          setStatusFilterPengajuan("all");
+                          setSearchPengajuan("");
+                        }}
+                        style={{
+                          padding: "9px 14px",
+                          borderRadius: "8px",
+                          border: "1px solid #cbd5e1",
+                          background: "#f1f5f9",
+                          color: "#475569",
+                          fontSize: "13px",
+                          fontWeight: 600,
+                          cursor: "pointer",
+                          display: "flex",
+                          alignItems: "center",
+                          gap: "6px",
+                          whiteSpace: "nowrap",
+                        }}
+                      >
+                        <FaUndo size={11} /> Reset Filter
+                      </button>
+                    </div>
+                  )}
                 </div>
 
                 {loadingUser ? (
-                  <p>Sedang memuat data pengajuan...</p>
-                ) : filteredUserRequests.length === 0 ? (
-                  <p style={{ color: "#64748b", fontStyle: "italic" }}>Tidak ada data pengajuan ATK user yang ditemukan.</p>
+                  <p style={{ padding: "16px", color: "#64748b" }}>Sedang memuat data pengajuan ATK...</p>
+                ) : groupedUserRequests.length === 0 ? (
+                  <div style={{ padding: "32px", textAlign: "center", color: "#64748b", background: "#f8fafc", borderRadius: "10px", border: "1px dashed #cbd5e1" }}>
+                    Tidak ada data pengajuan ATK user yang sesuai filter.
+                  </div>
                 ) : (
-                  <div className="table-wrapper">
-                    <table>
-                      <thead>
-                        <tr>
-                          <th style={{ width: "60px" }}>No</th>
-                          <th>Pemohon</th>
-                          <th>Unit / Fakultas</th>
-                          <th>Jabatan</th>
-                          <th>Tahun Akademik</th>
-                          <th>Total Nilai</th>
-                          <th>Status</th>
-                          <th style={{ width: "120px" }}>Detail</th>
-                          <th style={{ width: "150px" }}>Aksi</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {filteredUserRequests.map((req, index) => (
-                          <tr key={req.id}>
-                            <td>{index + 1}</td>
-                            <td>
-                              <strong>{req.nama_pemohon}</strong>
-                              <div style={{ fontSize: "11px", color: "#64748b" }}>{req.user?.email}</div>
-                            </td>
-                            <td>{req.unit}</td>
-                            <td>{req.jabatan}</td>
-                            <td>{req.tahun_akademik}</td>
-                            <td>
-                              <strong>{formatRupiah(req.total_nilai || 0)}</strong>
-                              <div style={{ fontSize: "11px", color: "#64748b" }}>
-                                {req.total_jumlah_diajukan} item diajukan
+                  <div style={{ display: "flex", flexDirection: "column", gap: "24px" }}>
+                    {groupedUserRequests.map((group, grpIdx) => (
+                      <div
+                        key={group.unit}
+                        style={{
+                          border: "1px solid #e2e8f0",
+                          borderRadius: "12px",
+                          overflow: "hidden",
+                          boxShadow: "0 2px 4px rgba(0,0,0,0.02)",
+                        }}
+                      >
+                        {/* UNIT GROUP HEADER BAR */}
+                        <div
+                          style={{
+                            padding: "12px 18px",
+                            background: "linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%)",
+                            borderBottom: "1px solid #e2e8f0",
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "space-between",
+                            flexWrap: "wrap",
+                            gap: "10px",
+                          }}
+                        >
+                          <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                            <div
+                              style={{
+                                width: "32px",
+                                height: "32px",
+                                borderRadius: "8px",
+                                background: "#005826",
+                                color: "#ffffff",
+                                display: "flex",
+                                alignItems: "center",
+                                justifyContent: "center",
+                                fontSize: "14px",
+                              }}
+                            >
+                              <FaBuilding />
+                            </div>
+                            <div>
+                              <div style={{ fontSize: "14px", fontWeight: "800", color: "#0f172a" }}>
+                                {group.unit}
                               </div>
-                            </td>
-                            <td>
-                              <span className={`badge ${getStatusBadgeClass(req.status)}`}>
-                                {formatStatus(req.status)}
-                              </span>
-                            </td>
-                            <td>
-                              <button
-                                onClick={() => setSelectedUserRequest(req)}
-                                style={{
-                                  padding: "4px 8px",
-                                  background: "#0ea5e9",
-                                  color: "#fff",
-                                  border: "none",
-                                  borderRadius: "4px",
-                                  cursor: "pointer",
-                                  fontSize: "12px",
-                                  fontWeight: "600"
-                                }}
-                              >
-                                Lihat Item
-                              </button>
-                            </td>
-                            <td>
-                              <button
-                                onClick={() => handleResetUnit(req)}
-                                disabled={resettingUserId === req.user?.id}
-                                style={{
-                                  padding: "4px 8px",
-                                  background: resettingUserId === req.user?.id ? "#94a3b8" : "#d97706",
-                                  color: "#fff",
-                                  border: "none",
-                                  borderRadius: "4px",
-                                  cursor: resettingUserId === req.user?.id ? "not-allowed" : "pointer",
-                                  fontSize: "12px",
-                                  fontWeight: "600",
-                                  marginRight: "6px"
-                                }}
-                              >
-                                {resettingUserId === req.user?.id ? "..." : "Reset Unit"}
-                              </button>
-                              <button
-                                onClick={() => handleDeleteRequest(req)}
-                                disabled={deletingId === req.id}
-                                style={{
-                                  padding: "4px 8px",
-                                  background: deletingId === req.id ? "#94a3b8" : "#dc2626",
-                                  color: "#fff",
-                                  border: "none",
-                                  borderRadius: "4px",
-                                  cursor: deletingId === req.id ? "not-allowed" : "pointer",
-                                  fontSize: "12px",
-                                  fontWeight: "600"
-                                }}
-                              >
-                                {deletingId === req.id ? "..." : "Hapus"}
-                              </button>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
+                              <div style={{ fontSize: "11px", color: "#64748b" }}>
+                                Unit Kerja #{grpIdx + 1} • {group.requests.length} Berkas Pengajuan
+                              </div>
+                            </div>
+                          </div>
+
+                          <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+                            <div style={{ textAlign: "right", fontSize: "12px" }}>
+                              <span style={{ color: "#64748b" }}>Total Nilai Unit: </span>
+                              <strong style={{ color: "#005826", fontSize: "13px" }}>{formatRupiah(group.totalNilai)}</strong>
+                            </div>
+                            <span
+                              style={{
+                                padding: "4px 10px",
+                                borderRadius: "9999px",
+                                background: "#e2e8f0",
+                                color: "#334155",
+                                fontSize: "11px",
+                                fontWeight: "700",
+                              }}
+                            >
+                              {group.totalItems} Total Item
+                            </span>
+                          </div>
+                        </div>
+
+                        {/* TABLE ROWS PER UNIT */}
+                        <div className="table-wrapper" style={{ margin: 0, border: "none", borderRadius: 0 }}>
+                          <table>
+                            <thead>
+                              <tr>
+                                <th style={{ width: "50px", textAlign: "center" }}>No</th>
+                                <th>Pemohon / Penanggung Jawab</th>
+                                <th>Unit / Fakultas</th>
+                                <th>Jabatan</th>
+                                <th>Tahun Akademik</th>
+                                <th>Total Nilai</th>
+                                <th>Status</th>
+                                <th style={{ width: "110px", textAlign: "center" }}>Detail</th>
+                                <th style={{ width: "160px", textAlign: "center" }}>Aksi</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {group.requests.map((req, index) => (
+                                <tr key={req.id}>
+                                  <td style={{ textAlign: "center", fontWeight: "600", color: "#64748b" }}>
+                                    {index + 1}
+                                  </td>
+                                  <td>
+                                    <div style={{ fontWeight: "700", color: "#0f172a" }}>{req.nama_pemohon}</div>
+                                    <div style={{ fontSize: "11px", color: "#64748b" }}>{req.user?.email || "-"}</div>
+                                  </td>
+                                  <td>
+                                    <span style={{ padding: "4px 8px", background: "#f1f5f9", borderRadius: "6px", fontSize: "12px", fontWeight: "600", color: "#334155" }}>
+                                      {req.unit || "-"}
+                                    </span>
+                                  </td>
+                                  <td>{req.jabatan || "-"}</td>
+                                  <td>{req.tahun_akademik || "-"}</td>
+                                  <td>
+                                    <strong style={{ color: "#0f172a" }}>{formatRupiah(req.total_nilai || 0)}</strong>
+                                    <div style={{ fontSize: "11px", color: "#64748b" }}>
+                                      {req.total_jumlah_diajukan || (req.items ? req.items.length : 0)} item diajukan
+                                    </div>
+                                  </td>
+                                  <td>
+                                    <span className={`badge ${getStatusBadgeClass(req.status)}`}>
+                                      {formatStatus(req.status)}
+                                    </span>
+                                  </td>
+                                  <td style={{ textAlign: "center" }}>
+                                    <button
+                                      type="button"
+                                      onClick={() => setSelectedUserRequest(req)}
+                                      style={{
+                                        padding: "6px 12px",
+                                        background: "#0284c7",
+                                        color: "#ffffff",
+                                        border: "none",
+                                        borderRadius: "6px",
+                                        cursor: "pointer",
+                                        fontSize: "12px",
+                                        fontWeight: "600",
+                                        display: "inline-flex",
+                                        alignItems: "center",
+                                        gap: "4px",
+                                        boxShadow: "0 1px 2px rgba(2, 132, 199, 0.2)",
+                                      }}
+                                    >
+                                      <FaEye size={12} /> Detail
+                                    </button>
+                                  </td>
+                                  <td style={{ textAlign: "center" }}>
+                                    <div style={{ display: "inline-flex", gap: "6px", alignItems: "center" }}>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleVerifyRequest(req)}
+                                        disabled={
+                                          verifyingPengajuanId === req.id ||
+                                          req.status === "diverifikasi_admin" ||
+                                          req.status === "disetujui" ||
+                                          req.status === "selesai" ||
+                                          req.status === "sebagian_diklaim"
+                                        }
+                                        style={{
+                                          padding: "6px 11px",
+                                          background:
+                                            req.status === "diverifikasi_admin" || req.status === "disetujui" || req.status === "selesai" || req.status === "sebagian_diklaim"
+                                              ? "#e2e8f0"
+                                              : verifyingPengajuanId === req.id
+                                              ? "#94a3b8"
+                                              : "#16a34a",
+                                          color:
+                                            req.status === "diverifikasi_admin" || req.status === "disetujui" || req.status === "selesai" || req.status === "sebagian_diklaim"
+                                              ? "#64748b"
+                                              : "#ffffff",
+                                          border: "none",
+                                          borderRadius: "6px",
+                                          cursor:
+                                            verifyingPengajuanId === req.id ||
+                                            req.status === "diverifikasi_admin" ||
+                                            req.status === "disetujui" ||
+                                            req.status === "selesai" ||
+                                            req.status === "sebagian_diklaim"
+                                              ? "not-allowed"
+                                              : "pointer",
+                                          fontSize: "12px",
+                                          fontWeight: "600",
+                                          display: "inline-flex",
+                                          alignItems: "center",
+                                          gap: "5px",
+                                          boxShadow:
+                                            req.status === "diverifikasi_admin" || req.status === "disetujui" || req.status === "selesai" || req.status === "sebagian_diklaim"
+                                              ? "none"
+                                              : "0 1px 2px rgba(22, 163, 74, 0.25)",
+                                        }}
+                                        title={
+                                          req.status === "diverifikasi_admin"
+                                            ? "Sudah Diverifikasi (siap di antrean Approval)"
+                                            : req.status === "disetujui" || req.status === "selesai"
+                                            ? "Sudah Disetujui"
+                                            : "Verifikasi kelayakan data pengajuan agar masuk antrean Approval"
+                                        }
+                                      >
+                                        <FaCheck size={11} />{" "}
+                                        {verifyingPengajuanId === req.id
+                                          ? "..."
+                                          : req.status === "diverifikasi_admin"
+                                          ? "Terverifikasi"
+                                          : req.status === "disetujui" || req.status === "selesai"
+                                          ? "Disetujui"
+                                          : "Verifikasi"}
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleForceDeleteRequest(req)}
+                                        disabled={deletingId === req.id}
+                                        style={{
+                                          padding: "6px 10px",
+                                          background: deletingId === req.id ? "#94a3b8" : "#dc2626",
+                                          color: "#ffffff",
+                                          border: "none",
+                                          borderRadius: "6px",
+                                          cursor: deletingId === req.id ? "not-allowed" : "pointer",
+                                          fontSize: "12px",
+                                          fontWeight: "600",
+                                          display: "inline-flex",
+                                          alignItems: "center",
+                                          gap: "4px",
+                                          boxShadow: "0 1px 2px rgba(220, 38, 38, 0.2)",
+                                        }}
+                                        title="Force Delete: Hapus pengajuan di segala status alur kerja"
+                                      >
+                                        <FaTrash size={11} /> {deletingId === req.id ? "..." : "Hapus"}
+                                      </button>
+                                    </div>
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    ))}
                   </div>
                 )}
               </div>
 
-              {/* CARD STOCK OPNAME USER */}
-              <div className="card" style={{ marginTop: "24px" }}>
-                <div className="card-title">Daftar Laporan Stock Opname User</div>
-                <p style={{ marginBottom: 16 }}>
-                  Halaman ini memantau seluruh input laporan Stock Opname fisik barang yang dimasukkan oleh user.
-                </p>
+              {/* CARD 2: DAFTAR LAPORAN STOCK OPNAME USER */}
+              <div className="card" style={{ marginTop: "28px" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "12px", marginBottom: "16px" }}>
+                  <div>
+                    <div className="card-title" style={{ fontSize: "17px", fontWeight: 700 }}>
+                      Daftar Laporan Stock Opname User (Ringkasan Per Unit)
+                    </div>
+                    <p style={{ margin: "4px 0 0 0", color: "#64748b", fontSize: "13px" }}>
+                      Tabel ringkasan batch stock opname per unit/fakultas. Klik <b>Lihat & Kelola Item</b> untuk verifikasi, setujui, tolak, atau kelola per item / massal.
+                    </p>
+                  </div>
+                </div>
+
+                {/* FILTER CONTROLS STOCK OPNAME */}
+                <div
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))",
+                    gap: "14px",
+                    padding: "16px",
+                    background: "#f8fafc",
+                    borderRadius: "12px",
+                    border: "1px solid #e2e8f0",
+                    marginBottom: "20px",
+                    alignItems: "flex-end",
+                  }}
+                >
+                  {/* Filter 1: Dropdown Fakultas / Unit */}
+                  <div>
+                    <label style={{ display: "block", fontSize: "12px", fontWeight: 700, color: "#334155", marginBottom: "6px" }}>
+                      Fakultas / Unit:
+                    </label>
+                    <select
+                      value={unitFilterStockOpname}
+                      onChange={(e) => setUnitFilterStockOpname(e.target.value)}
+                      style={{
+                        width: "100%",
+                        padding: "9px 12px",
+                        borderRadius: "8px",
+                        border: "1px solid #cbd5e1",
+                        fontSize: "13px",
+                        background: "#ffffff",
+                        outline: "none",
+                        color: "#1e293b",
+                        fontWeight: "500",
+                      }}
+                    >
+                      <option value="all">Semua Unit / Fakultas ({allAvailableUnits.length})</option>
+                      {allAvailableUnits.map((u) => (
+                        <option key={u} value={u}>
+                          {u}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {/* Filter 2: Dropdown Status Opname */}
+                  <div>
+                    <label style={{ display: "block", fontSize: "12px", fontWeight: 700, color: "#334155", marginBottom: "6px" }}>
+                      Status Opname:
+                    </label>
+                    <select
+                      value={statusFilterStockOpname}
+                      onChange={(e) => setStatusFilterStockOpname(e.target.value)}
+                      style={{
+                        width: "100%",
+                        padding: "9px 12px",
+                        borderRadius: "8px",
+                        border: "1px solid #cbd5e1",
+                        fontSize: "13px",
+                        background: "#ffffff",
+                        outline: "none",
+                        color: "#1e293b",
+                        fontWeight: "500",
+                      }}
+                    >
+                      <option value="all">Semua Status Opname</option>
+                      <option value="pending">Menunggu Verifikasi (Pending)</option>
+                      <option value="verified">Terverifikasi</option>
+                      <option value="approved">Disetujui (Approved)</option>
+                      <option value="rejected">Ditolak</option>
+                      <option value="selisih">Memiliki Selisih Stok</option>
+                      <option value="sesuai">Sesuai Fisik (Tanpa Selisih)</option>
+                    </select>
+                  </div>
+
+                  {/* Filter 3: Input Pencarian */}
+                  <div>
+                    <label style={{ display: "block", fontSize: "12px", fontWeight: 700, color: "#334155", marginBottom: "6px" }}>
+                      Cari Unit / Staf / Barang:
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="Cari unit, staf, atau barang..."
+                      value={searchStockOpname}
+                      onChange={(e) => setSearchStockOpname(e.target.value)}
+                      style={{
+                        width: "100%",
+                        padding: "9px 12px",
+                        borderRadius: "8px",
+                        border: "1px solid #cbd5e1",
+                        fontSize: "13px",
+                        background: "#ffffff",
+                        outline: "none",
+                        boxSizing: "border-box",
+                      }}
+                    />
+                  </div>
+
+                  {/* Reset Filter Button */}
+                  {(unitFilterStockOpname !== "all" ||
+                    statusFilterStockOpname !== "all" ||
+                    searchStockOpname.trim() !== "") && (
+                    <div style={{ display: "flex", alignItems: "flex-end" }}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setUnitFilterStockOpname("all");
+                          setStatusFilterStockOpname("all");
+                          setSearchStockOpname("");
+                        }}
+                        style={{
+                          padding: "9px 14px",
+                          borderRadius: "8px",
+                          border: "1px solid #cbd5e1",
+                          background: "#f1f5f9",
+                          color: "#475569",
+                          fontSize: "13px",
+                          fontWeight: 600,
+                          cursor: "pointer",
+                          display: "flex",
+                          alignItems: "center",
+                          gap: "6px",
+                          whiteSpace: "nowrap",
+                        }}
+                      >
+                        <FaUndo size={11} /> Reset Filter
+                      </button>
+                    </div>
+                  )}
+                </div>
 
                 {loadingUser ? (
-                  <p>Sedang memuat data stock opname...</p>
-                ) : filteredUserStockOpnames.length === 0 ? (
-                  <p style={{ color: "#64748b", fontStyle: "italic" }}>Tidak ada data laporan stock opname user yang ditemukan.</p>
+                  <p style={{ padding: "16px", color: "#64748b" }}>Sedang memuat data stock opname...</p>
+                ) : unitStockOpnamesGrouped.length === 0 ? (
+                  <div style={{ padding: "32px", textAlign: "center", color: "#64748b", background: "#f8fafc", borderRadius: "10px", border: "1px dashed #cbd5e1" }}>
+                    Tidak ada data laporan stock opname user yang sesuai filter.
+                  </div>
                 ) : (
                   <div className="table-wrapper">
                     <table>
                       <thead>
                         <tr>
-                          <th style={{ width: "60px" }}>No</th>
-                          <th>Pemohon / User</th>
-                          <th>Barang</th>
-                          <th>Stok Fisik</th>
-                          <th>Stok Sistem</th>
-                          <th>Selisih</th>
-                          <th>Status</th>
+                          <th style={{ width: "50px", textAlign: "center" }}>No</th>
+                          <th>Unit / Fakultas</th>
+                          <th>Pemohon / Staf Input</th>
+                          <th style={{ textAlign: "center" }}>Total Barang Diopname</th>
+                          <th style={{ textAlign: "center" }}>Total Selisih</th>
+                          <th>Status Verifikasi</th>
                           <th>Waktu Input</th>
-                          <th style={{ width: "80px" }}>Aksi</th>
+                          <th style={{ width: "240px", textAlign: "center" }}>Aksi</th>
                         </tr>
                       </thead>
                       <tbody>
-                        {filteredUserStockOpnames.map((so, index) => (
-                          <tr key={so.id}>
-                            <td>{index + 1}</td>
-                            <td>
-                              <strong>{so.user?.name || "User"}</strong>
-                              <div style={{ fontSize: "11px", color: "#64748b" }}>{so.user?.email}</div>
-                            </td>
-                            <td><strong>{so.barang?.nama || "Barang"}</strong></td>
-                            <td>{so.stok_fisik}</td>
-                            <td>{so.stok_sistem}</td>
-                            <td>
-                              <span style={{ color: so.selisih < 0 ? "#dc2626" : "#16a34a", fontWeight: "700" }}>
-                                {so.selisih}
-                              </span>
+                        {unitStockOpnamesGrouped.map((unitRow, index) => (
+                          <tr key={unitRow.unit}>
+                            <td style={{ textAlign: "center", fontWeight: "600", color: "#64748b" }}>
+                              {index + 1}
                             </td>
                             <td>
-                              <span className={`badge ${getStatusBadgeClass(so.status)}`}>
-                                {formatStatus(so.status)}
+                              <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                                <FaBuilding color="#005826" size={14} />
+                                <strong style={{ color: "#0f172a", fontSize: "14px" }}>{unitRow.unit}</strong>
+                              </div>
+                            </td>
+                            <td>
+                              <div style={{ fontWeight: "600", color: "#1e293b" }}>{unitRow.userNames}</div>
+                            </td>
+                            <td style={{ textAlign: "center" }}>
+                              <span style={{ fontWeight: 800, color: "#0284c7", fontSize: "14px" }}>
+                                {unitRow.totalBarang}
+                              </span>{" "}
+                              <span style={{ fontSize: "12px", color: "#64748b" }}>barang</span>
+                            </td>
+                            <td style={{ textAlign: "center" }}>
+                              {unitRow.itemsWithSelisih === 0 ? (
+                                <span
+                                  style={{
+                                    display: "inline-block",
+                                    padding: "4px 10px",
+                                    borderRadius: "6px",
+                                    background: "#f0fdf4",
+                                    color: "#16a34a",
+                                    fontSize: "12px",
+                                    fontWeight: "700",
+                                    border: "1px solid #bbf7d0",
+                                  }}
+                                >
+                                  0 (Sesuai Fisik)
+                                </span>
+                              ) : (
+                                <span
+                                  style={{
+                                    display: "inline-block",
+                                    padding: "4px 10px",
+                                    borderRadius: "6px",
+                                    background: "#fef2f2",
+                                    color: "#dc2626",
+                                    fontSize: "12px",
+                                    fontWeight: "700",
+                                    border: "1px solid #fecaca",
+                                  }}
+                                >
+                                  {unitRow.itemsWithSelisih} barang ({unitRow.totalSelisihNet > 0 ? `+${unitRow.totalSelisihNet}` : unitRow.totalSelisihNet})
+                                </span>
+                              )}
+                            </td>
+                            <td>
+                              <span className={`badge ${unitRow.statusBadge}`}>
+                                {unitRow.statusLabel}
                               </span>
                             </td>
                             <td style={{ fontSize: "12px", color: "#64748b" }}>
-                              {so.created_at ? new Date(so.created_at).toLocaleString("id-ID", {
-                                day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit"
-                              }) : "-"}
+                              {unitRow.waktuInput}
                             </td>
-                            <td>
-                              <button
-                                onClick={() => handleDeleteStockOpname(so)}
-                                disabled={deletingSoId === so.id}
-                                style={{
-                                  padding: "4px 8px",
-                                  background: deletingSoId === so.id ? "#94a3b8" : "#dc2626",
-                                  color: "#fff",
-                                  border: "none",
-                                  borderRadius: "4px",
-                                  cursor: deletingSoId === so.id ? "not-allowed" : "pointer",
-                                  fontSize: "12px",
-                                  fontWeight: "600"
-                                }}
-                              >
-                                {deletingSoId === so.id ? "..." : "Hapus"}
-                              </button>
+                            <td style={{ textAlign: "center" }}>
+                              <div style={{ display: "inline-flex", gap: "8px", alignItems: "center" }}>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setSelectedUnitName(unitRow.unit);
+                                    setSelectedOpnameItemIds([]);
+                                    setSearchItemInModal("");
+                                  }}
+                                  style={{
+                                    padding: "6px 12px",
+                                    background: "#0284c7",
+                                    color: "#ffffff",
+                                    border: "none",
+                                    borderRadius: "6px",
+                                    cursor: "pointer",
+                                    fontSize: "12px",
+                                    fontWeight: "600",
+                                    display: "inline-flex",
+                                    alignItems: "center",
+                                    gap: "5px",
+                                    boxShadow: "0 1px 2px rgba(2, 132, 199, 0.2)",
+                                  }}
+                                >
+                                  <FaEye size={12} /> Lihat & Kelola Item
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteAllUnitOpname(unitRow)}
+                                  style={{
+                                    padding: "6px 10px",
+                                    background: "#dc2626",
+                                    color: "#ffffff",
+                                    border: "none",
+                                    borderRadius: "6px",
+                                    cursor: "pointer",
+                                    fontSize: "12px",
+                                    fontWeight: "600",
+                                    display: "inline-flex",
+                                    alignItems: "center",
+                                    gap: "4px",
+                                    boxShadow: "0 1px 2px rgba(220, 38, 38, 0.2)",
+                                  }}
+                                  title="Hapus Seluruh Opname Unit"
+                                >
+                                  <FaTrash size={11} /> Hapus Seluruh Opname
+                                </button>
+                              </div>
                             </td>
                           </tr>
                         ))}
@@ -1157,70 +2288,567 @@ export default function MonitoringAdminUser({ defaultTab }) {
       {selectedUserRequest && (
         <div style={{
           position: "fixed", top: 0, left: 0, right: 0, bottom: 0,
-          background: "rgba(0, 0, 0, 0.4)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 9999
+          background: "rgba(15, 23, 42, 0.6)", backdropFilter: "blur(4px)",
+          display: "flex", alignItems: "center", justifyContent: "center", zIndex: 9999, padding: "16px"
         }}>
           <div style={{
-            background: "#fff", padding: "24px", borderRadius: "8px", width: "90%", maxWidth: "800px",
-            maxHeight: "90vh", overflowY: "auto", boxShadow: "0 20px 25px -5px rgba(0, 0, 0, 0.1)"
+            background: "#ffffff", borderRadius: "16px", width: "100%", maxWidth: "1050px",
+            maxHeight: "90vh", display: "flex", flexDirection: "column",
+            boxShadow: "0 25px 50px -12px rgba(0, 0, 0, 0.25)", border: "1px solid #e2e8f0", overflow: "hidden"
           }}>
-            <h3 style={{ marginTop: 0, borderBottom: "1px solid #e2e8f0", paddingBottom: "12px" }}>
-              Detail Item Pengajuan #{selectedUserRequest.id}
-            </h3>
-
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px", marginBottom: "16px", fontSize: "13px" }}>
-              <div><strong>Pemohon:</strong> {selectedUserRequest.nama_pemohon}</div>
-              <div><strong>Status:</strong> {formatStatus(selectedUserRequest.status)}</div>
-              <div><strong>Unit:</strong> {selectedUserRequest.unit}</div>
-              <div><strong>Tahun Akademik:</strong> {selectedUserRequest.tahun_akademik}</div>
-            </div>
-
-            <div className="table-wrapper">
-              <table style={{ minWidth: "100%" }}>
-                <thead>
-                  <tr>
-                    <th>Nama Barang</th>
-                    <th>Keb. Total</th>
-                    <th>Sisa Stok</th>
-                    <th>Diajukan</th>
-                    <th>Disetujui</th>
-                    <th>Harga Satuan</th>
-                    <th>Subtotal</th>
-                    <th>Catatan Revisi</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {(selectedUserRequest.items || []).map((item) => (
-                    <tr key={item.id}>
-                      <td>{item.barang?.nama || "Barang Terhapus"}</td>
-                      <td>{item.kebutuhan_total}</td>
-                      <td>{item.sisa_stok}</td>
-                      <td><strong>{item.jumlah_diajukan}</strong></td>
-                      <td>
-                        {item.jumlah_disetujui !== null ? (
-                          <strong style={{ color: "#16a34a" }}>{item.jumlah_disetujui}</strong>
-                        ) : (
-                          <span style={{ color: "#94a3b8" }}>-</span>
-                        )}
-                      </td>
-                      <td>{formatRupiah(item.harga_satuan)}</td>
-                      <td><strong>{formatRupiah(item.subtotal)}</strong></td>
-                      <td>
-                        {item.catatan_revisi ? (
-                          <span style={{ color: "#dc2626", fontSize: "12px" }}>{item.catatan_revisi}</span>
-                        ) : (
-                          <span style={{ color: "#94a3b8", fontSize: "12px" }}>-</span>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-
-            <div style={{ textAlign: "right", marginTop: "16px" }}>
+            {/* FIXED HEADER */}
+            <div style={{
+              padding: "18px 24px", borderBottom: "1px solid #e2e8f0",
+              display: "flex", alignItems: "center", justifyContent: "space-between",
+              background: "#f8fafc", flexShrink: 0
+            }}>
+              <div>
+                <h3 style={{ margin: 0, fontSize: "17px", color: "#0f172a", fontWeight: "800" }}>
+                  Detail Item Pengajuan #{selectedUserRequest.id}
+                </h3>
+                <div style={{ fontSize: "12px", color: "#64748b", marginTop: "3px" }}>
+                  Pemohon: <strong>{selectedUserRequest.nama_pemohon}</strong> • Unit: <strong>{selectedUserRequest.unit || "-"}</strong> • Tahun: <strong>{selectedUserRequest.tahun_akademik || "-"}</strong>
+                </div>
+              </div>
               <button
+                type="button"
                 onClick={() => setSelectedUserRequest(null)}
-                style={{ padding: "8px 16px", background: "#64748b", color: "#fff", border: "none", borderRadius: "6px", cursor: "pointer", fontWeight: "600" }}
+                style={{
+                  background: "#f1f5f9",
+                  border: "none",
+                  width: "34px",
+                  height: "34px",
+                  borderRadius: "8px",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  fontSize: "16px",
+                  cursor: "pointer",
+                  color: "#64748b",
+                  fontWeight: "700",
+                }}
+                title="Tutup Modal (✕)"
+              >
+                ✕
+              </button>
+            </div>
+
+            {/* SCROLLABLE BODY */}
+            <div style={{ padding: "20px 24px", overflowY: "auto", flex: 1 }}>
+              <div style={{
+                display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
+                gap: "12px", marginBottom: "16px", fontSize: "13px",
+                background: "#f8fafc", padding: "12px 16px", borderRadius: "8px", border: "1px solid #e2e8f0"
+              }}>
+                <div><span style={{ color: "#64748b" }}>Pemohon:</span> <strong>{selectedUserRequest.nama_pemohon}</strong></div>
+                <div><span style={{ color: "#64748b" }}>Jabatan:</span> <strong>{selectedUserRequest.jabatan || "-"}</strong></div>
+                <div><span style={{ color: "#64748b" }}>Unit / Fakultas:</span> <strong>{selectedUserRequest.unit}</strong></div>
+                <div><span style={{ color: "#64748b" }}>Tahun Akademik:</span> <strong>{selectedUserRequest.tahun_akademik}</strong></div>
+              </div>
+
+              <div className="table-wrapper" style={{ margin: 0, border: "1px solid #e2e8f0", borderRadius: "8px" }}>
+                <table style={{ minWidth: "100%" }}>
+                  <thead>
+                    <tr>
+                      <th style={{ padding: "12px 14px", textAlign: "left" }}>Nama Barang</th>
+                      <th style={{ padding: "12px 14px", textAlign: "center", width: "80px" }}>Keb. Total</th>
+                      <th style={{ padding: "12px 14px", textAlign: "center", width: "80px" }}>Sisa Stok</th>
+                      <th style={{ padding: "12px 14px", textAlign: "center", width: "80px" }}>Diajukan</th>
+                      <th style={{ padding: "12px 14px", textAlign: "center", width: "85px" }}>Disetujui</th>
+                      <th style={{ padding: "12px 14px", textAlign: "center", minWidth: "150px", background: "#f8fafc" }}>Status Klaim</th>
+                      <th style={{ padding: "12px 14px", textAlign: "right", width: "120px" }}>Harga Satuan</th>
+                      <th style={{ padding: "12px 14px", textAlign: "right", width: "130px" }}>Subtotal</th>
+                      <th style={{ padding: "12px 14px", textAlign: "left" }}>Catatan Revisi</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(selectedUserRequest.items || []).map((item) => (
+                      <tr key={item.id}>
+                        <td>
+                          <div style={{ fontWeight: "700", color: "#0f172a" }}>{item.barang?.nama || "Barang Terhapus"}</div>
+                          <div style={{ fontSize: "11px", color: "#64748b" }}>Satuan: {item.barang?.satuan || "pcs"}</div>
+                        </td>
+                        <td style={{ textAlign: "center" }}>{item.kebutuhan_total}</td>
+                        <td style={{ textAlign: "center" }}>{item.sisa_stok}</td>
+                        <td style={{ textAlign: "center" }}><strong>{item.jumlah_diajukan}</strong></td>
+                        <td style={{ textAlign: "center" }}>
+                          {item.jumlah_disetujui !== null ? (
+                            <strong style={{ color: "#16a34a" }}>{item.jumlah_disetujui}</strong>
+                          ) : (
+                            <span style={{ color: "#94a3b8" }}>-</span>
+                          )}
+                        </td>
+                        <td style={{ textAlign: "center" }}>
+                          {renderItemClaimStatus(item, selectedUserRequest.status)}
+                        </td>
+                        <td style={{ textAlign: "right" }}>{formatRupiah(item.harga_satuan)}</td>
+                        <td style={{ textAlign: "right" }}><strong>{formatRupiah(item.subtotal)}</strong></td>
+                        <td>
+                          {item.catatan_revisi ? (
+                            <span style={{ color: "#dc2626", fontSize: "12px" }}>{item.catatan_revisi}</span>
+                          ) : (
+                            <span style={{ color: "#94a3b8", fontSize: "12px" }}>-</span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            {/* FIXED STICKY FOOTER */}
+            <div style={{
+              padding: "14px 24px",
+              borderTop: "1px solid #e2e8f0",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              background: "#f8fafc",
+              flexShrink: 0,
+              gap: "12px",
+              flexWrap: "wrap",
+            }}>
+              <div style={{ fontSize: "13px", color: "#64748b", display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+                <span>Status: <span className={`badge ${getStatusBadgeClass(selectedUserRequest.status)}`}>{formatStatus(selectedUserRequest.status)}</span></span>
+                <span>•</span>
+                <span>Total Barang: <strong>{(selectedUserRequest.items || []).length} Item</strong></span>
+                <span>•</span>
+                <span>
+                  Tuntas Diklaim: <strong style={{ color: "#16a34a" }}>
+                    {(selectedUserRequest.items || []).filter(i => {
+                      const t = i.jumlah_disetujui !== null ? Number(i.jumlah_disetujui) : Number(i.jumlah_diajukan || 0);
+                      return i.is_claimed || (selectedUserRequest.status === "selesai" && t > 0);
+                    }).length} Item
+                  </strong>
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedUserRequest(null)}
+                style={{
+                  padding: "8px 20px",
+                  background: "#64748b",
+                  color: "#ffffff",
+                  border: "none",
+                  borderRadius: "8px",
+                  cursor: "pointer",
+                  fontWeight: "600",
+                  fontSize: "13px",
+                  boxShadow: "0 1px 2px rgba(0,0,0,0.05)",
+                }}
+              >
+                Tutup
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ===================== MODAL DETAIL ITEM STOCK OPNAME PER UNIT (CHILD VIEW) ===================== */}
+      {selectedUnitOpname && (
+        <div
+          style={{
+            position: "fixed",
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            background: "rgba(15, 23, 42, 0.6)",
+            backdropFilter: "blur(4px)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            zIndex: 9999,
+            padding: "16px",
+          }}
+        >
+          <div
+            style={{
+              background: "#ffffff",
+              borderRadius: "16px",
+              width: "100%",
+              maxWidth: "1050px",
+              maxHeight: "90vh",
+              display: "flex",
+              flexDirection: "column",
+              boxShadow: "0 25px 50px -12px rgba(0, 0, 0, 0.25)",
+              border: "1px solid #e2e8f0",
+              overflow: "hidden",
+            }}
+          >
+            {/* MODAL HEADER */}
+            <div
+              style={{
+                padding: "18px 24px",
+                borderBottom: "1px solid #e2e8f0",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                background: "#f8fafc",
+                flexWrap: "wrap",
+                gap: "12px",
+                flexShrink: 0,
+              }}
+            >
+              <div>
+                <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                  <FaBuilding color="#005826" size={16} />
+                  <h3 style={{ margin: 0, fontSize: "18px", color: "#0f172a", fontWeight: "800" }}>
+                    Detail Item Stock Opname: {selectedUnitOpname.unit}
+                  </h3>
+                </div>
+                <div style={{ fontSize: "12px", color: "#64748b", marginTop: "3px" }}>
+                  Staf Pelapor: <strong>{selectedUnitOpname.userNames}</strong> • Total <strong>{selectedUnitOpname.totalBarang}</strong> Barang Terdata • Input Terakhir: {selectedUnitOpname.waktuInput}
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedUnitName(null);
+                  setSelectedOpnameItemIds([]);
+                  setSearchItemInModal("");
+                }}
+                style={{
+                  background: "#f1f5f9",
+                  border: "none",
+                  width: "34px",
+                  height: "34px",
+                  borderRadius: "8px",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  fontSize: "16px",
+                  cursor: "pointer",
+                  color: "#64748b",
+                  fontWeight: "700",
+                }}
+                title="Tutup Modal (✕)"
+              >
+                ✕
+              </button>
+            </div>
+
+            {/* MODAL TOOLBAR & BULK ACTIONS */}
+            <div
+              style={{
+                padding: "12px 24px",
+                background: "#f1f5f9",
+                borderBottom: "1px solid #e2e8f0",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                flexWrap: "wrap",
+                gap: "12px",
+                flexShrink: 0,
+              }}
+            >
+              {/* Search Inside Modal */}
+              <div style={{ flex: "1", minWidth: "240px", maxWidth: "380px" }}>
+                <input
+                  type="text"
+                  placeholder="Filter nama atau kode barang..."
+                  value={searchItemInModal}
+                  onChange={(e) => setSearchItemInModal(e.target.value)}
+                  style={{
+                    width: "100%",
+                    padding: "8px 12px",
+                    borderRadius: "8px",
+                    border: "1px solid #cbd5e1",
+                    fontSize: "13px",
+                    background: "#ffffff",
+                    outline: "none",
+                    boxSizing: "border-box",
+                  }}
+                />
+              </div>
+
+              {/* Bulk Action Controls */}
+              <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+                <label
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "6px",
+                    fontSize: "13px",
+                    fontWeight: "600",
+                    color: "#334155",
+                    cursor: "pointer",
+                    userSelect: "none",
+                    marginRight: "6px",
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={
+                      modalDisplayItems.length > 0 &&
+                      modalDisplayItems.every((i) => selectedOpnameItemIds.includes(i.id))
+                    }
+                    onChange={() => {
+                      const allIds = modalDisplayItems.map((i) => i.id);
+                      const isAll = allIds.every((id) => selectedOpnameItemIds.includes(id));
+                      if (isAll) {
+                        setSelectedOpnameItemIds((prev) => prev.filter((id) => !allIds.includes(id)));
+                      } else {
+                        setSelectedOpnameItemIds((prev) => Array.from(new Set([...prev, ...allIds])));
+                      }
+                    }}
+                    style={{ cursor: "pointer", width: "16px", height: "16px" }}
+                  />
+                  Pilih Semua ({modalDisplayItems.length})
+                </label>
+
+                {selectedOpnameItemIds.length > 0 && (
+                  <div style={{ display: "inline-flex", gap: "6px", alignItems: "center" }}>
+                    <span
+                      style={{
+                        padding: "4px 8px",
+                        background: "#0284c7",
+                        color: "#ffffff",
+                        borderRadius: "6px",
+                        fontSize: "12px",
+                        fontWeight: "700",
+                      }}
+                    >
+                      {selectedOpnameItemIds.length} dipilih
+                    </span>
+
+                    <button
+                      type="button"
+                      disabled={bulkProcessing}
+                      onClick={() => handleBulkAction("verify")}
+                      style={{
+                        padding: "6px 11px",
+                        background: "#16a34a",
+                        color: "#ffffff",
+                        border: "none",
+                        borderRadius: "6px",
+                        fontSize: "12px",
+                        fontWeight: "600",
+                        cursor: bulkProcessing ? "not-allowed" : "pointer",
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: "5px",
+                        boxShadow: "0 1px 2px rgba(22, 163, 74, 0.25)",
+                      }}
+                      title="Tandai verifikasi valid untuk item terpilih"
+                    >
+                      <FaCheckDouble size={12} /> Verifikasi Terpilih
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={bulkProcessing}
+                      onClick={handleBulkDeleteItems}
+                      style={{
+                        padding: "6px 10px",
+                        background: "#dc2626",
+                        color: "#ffffff",
+                        border: "none",
+                        borderRadius: "6px",
+                        fontSize: "12px",
+                        fontWeight: "600",
+                        cursor: bulkProcessing ? "not-allowed" : "pointer",
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: "5px",
+                      }}
+                      title="Hapus massal item stock opname terpilih"
+                    >
+                      <FaTrash size={11} /> Hapus Terpilih
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* MODAL TABLE CONTENT */}
+            <div style={{ overflowY: "auto", flex: "1", padding: "0" }}>
+              {modalDisplayItems.length === 0 ? (
+                <div style={{ padding: "40px", textAlign: "center", color: "#64748b", fontStyle: "italic" }}>
+                  Tidak ada item barang stock opname yang sesuai dengan pencarian.
+                </div>
+              ) : (
+                <div className="table-wrapper" style={{ margin: 0, border: "none", borderRadius: 0 }}>
+                  <table style={{ minWidth: "100%" }}>
+                    <thead>
+                      <tr>
+                        <th style={{ width: "40px", textAlign: "center" }}>
+                          <input
+                            type="checkbox"
+                            checked={
+                              modalDisplayItems.length > 0 &&
+                              modalDisplayItems.every((i) => selectedOpnameItemIds.includes(i.id))
+                            }
+                            onChange={() => {
+                              const allIds = modalDisplayItems.map((i) => i.id);
+                              const isAll = allIds.every((id) => selectedOpnameItemIds.includes(id));
+                              if (isAll) {
+                                setSelectedOpnameItemIds((prev) => prev.filter((id) => !allIds.includes(id)));
+                              } else {
+                                setSelectedOpnameItemIds((prev) => Array.from(new Set([...prev, ...allIds])));
+                              }
+                            }}
+                            style={{ cursor: "pointer" }}
+                          />
+                        </th>
+                        <th>Nama Barang</th>
+                        <th style={{ textAlign: "center" }}>Satuan</th>
+                        <th style={{ textAlign: "center" }}>Stok Fisik</th>
+                        <th style={{ textAlign: "center" }}>Stok Sistem</th>
+                        <th style={{ textAlign: "center" }}>Selisih</th>
+                        <th>Status</th>
+                        <th style={{ width: "230px", textAlign: "center" }}>Aksi</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {modalDisplayItems.map((item) => {
+                        const isSelected = selectedOpnameItemIds.includes(item.id);
+                        const isBusy = processingItemId === item.id || bulkProcessing;
+
+                        return (
+                          <tr
+                            key={item.id}
+                            style={{
+                              background: isSelected ? "#f0f9ff" : "transparent",
+                              transition: "background 0.15s",
+                            }}
+                          >
+                            <td style={{ textAlign: "center" }}>
+                              <input
+                                type="checkbox"
+                                checked={isSelected}
+                                onChange={() => {
+                                  setSelectedOpnameItemIds((prev) =>
+                                    prev.includes(item.id)
+                                      ? prev.filter((id) => id !== item.id)
+                                      : [...prev, item.id]
+                                  );
+                                }}
+                                style={{ cursor: "pointer", width: "16px", height: "16px" }}
+                              />
+                            </td>
+                            <td>
+                              <div style={{ fontWeight: "700", color: "#0f172a" }}>
+                                {item.barang?.nama || "Barang Terhapus"}
+                              </div>
+                              <div style={{ fontSize: "11px", color: "#64748b" }}>
+                                {item.barang?.kode ? `Kode: ${item.barang.kode}` : ""}
+                                {item.keterangan ? ` • ${item.keterangan}` : ""}
+                              </div>
+                            </td>
+                            <td style={{ textAlign: "center", color: "#64748b", fontSize: "12px", fontWeight: "600" }}>
+                              {item.satuan || item.barang?.satuan || "pcs"}
+                            </td>
+                            <td style={{ textAlign: "center" }}>
+                              <strong style={{ fontSize: "13.5px", color: "#0f172a" }}>{item.stok_fisik}</strong>
+                            </td>
+                            <td style={{ textAlign: "center", color: "#475569" }}>
+                              {item.stok_sistem}
+                            </td>
+                            <td style={{ textAlign: "center" }}>
+                              {item.selisih === 0 ? (
+                                <span style={{ color: "#16a34a", fontWeight: "700" }}>0</span>
+                              ) : item.selisih < 0 ? (
+                                <span style={{ color: "#dc2626", fontWeight: "700" }}>{item.selisih}</span>
+                              ) : (
+                                <span style={{ color: "#d97706", fontWeight: "700" }}>+{item.selisih}</span>
+                              )}
+                            </td>
+                            <td>
+                              <span className={`badge ${getStatusBadgeClass(item.status)}`}>
+                                {formatStatus(item.status)}
+                              </span>
+                            </td>
+                            <td style={{ textAlign: "center" }}>
+                              <div style={{ display: "inline-flex", gap: "6px", alignItems: "center" }}>
+                                <button
+                                  type="button"
+                                  disabled={isBusy || item.status === "verified"}
+                                  onClick={() => handleVerifyStockOpnameItem(item)}
+                                  style={{
+                                    padding: "5px 11px",
+                                    background: item.status === "verified" ? "#e2e8f0" : isBusy ? "#94a3b8" : "#16a34a",
+                                    color: item.status === "verified" ? "#64748b" : "#ffffff",
+                                    border: "none",
+                                    borderRadius: "6px",
+                                    cursor: item.status === "verified" || isBusy ? "not-allowed" : "pointer",
+                                    fontSize: "11.5px",
+                                    fontWeight: "600",
+                                    display: "inline-flex",
+                                    alignItems: "center",
+                                    gap: "4px",
+                                    boxShadow: item.status === "verified" ? "none" : "0 1px 2px rgba(22, 163, 74, 0.2)",
+                                  }}
+                                  title={item.status === "verified" ? "Item sudah terverifikasi valid" : "Verifikasi kecocokan stok fisik & sistem"}
+                                >
+                                  <FaCheckCircle size={11} /> {item.status === "verified" ? "Terverifikasi" : "Verifikasi"}
+                                </button>
+
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => handleDeleteSingleStockOpname(item)}
+                                  style={{
+                                    padding: "5px 8px",
+                                    background: isBusy ? "#94a3b8" : "#f1f5f9",
+                                    color: isBusy ? "#ffffff" : "#dc2626",
+                                    border: "1px solid #fecaca",
+                                    borderRadius: "6px",
+                                    cursor: isBusy ? "not-allowed" : "pointer",
+                                    fontSize: "11.5px",
+                                    display: "inline-flex",
+                                    alignItems: "center",
+                                    gap: "4px",
+                                  }}
+                                  title="Hapus item stock opname ini"
+                                >
+                                  <FaTrash size={11} /> Hapus
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+
+            {/* MODAL FOOTER */}
+            <div
+              style={{
+                padding: "14px 24px",
+                borderTop: "1px solid #e2e8f0",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                background: "#f8fafc",
+                flexShrink: 0,
+              }}
+            >
+              <div style={{ fontSize: "12px", color: "#64748b" }}>
+                Menampilkan <strong>{modalDisplayItems.length}</strong> dari <strong>{selectedUnitOpname.items.length}</strong> barang opname unit
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedUnitName(null);
+                  setSelectedOpnameItemIds([]);
+                  setSearchItemInModal("");
+                }}
+                style={{
+                  padding: "8px 18px",
+                  background: "#64748b",
+                  color: "#ffffff",
+                  border: "none",
+                  borderRadius: "8px",
+                  cursor: "pointer",
+                  fontWeight: "600",
+                  fontSize: "13px",
+                }}
               >
                 Tutup
               </button>

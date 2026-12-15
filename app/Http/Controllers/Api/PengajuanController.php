@@ -33,11 +33,14 @@ class PengajuanController extends Controller
      */
     public function index(Request $request)
     {
-        $query = Pengajuan::with(['items.barang', 'user', 'lampirans', 'pengambilan'])
+        $user = Auth::user();
+        $query = Pengajuan::with(['items.barang', 'items.claimedBy', 'user', 'lampirans', 'pengambilan'])
             ->orderBy('created_at', 'desc');
 
-        // Jika user_id ada → tampilkan hanya milik user itu
-        if ($request->has('user_id') && $request->user_id !== 'all') {
+        // Jika requester adalah user biasa (role 3), HANYA boleh melihat miliknya sendiri
+        if ($user && $user->isUser()) {
+            $query->where('user_id', $user->id);
+        } elseif ($request->filled('user_id') && $request->user_id !== 'all') {
             $query->where('user_id', $request->user_id);
         }
 
@@ -135,24 +138,28 @@ class PengajuanController extends Controller
      */
     public function store(Request $request)
     {
+        $user = Auth::user();
+
         // Validasi data
         $validated = $request->validate([
             'tahun_akademik'          => 'required',
             'nama_pemohon'            => 'required',
             'jabatan'                 => 'required',
             'unit'                    => 'required',
-            'user_id'                 => 'required|exists:users,id',
+            'user_id'                 => 'nullable|exists:users,id',
             'items'                   => 'required|array|min:1',
 
             'items.*.id'              => 'required|integer|exists:barangs,id',
-            'items.*.kebutuhanTotal'  => 'required|numeric',
-            'items.*.sisaStok'        => 'required|numeric',
+            'items.*.kebutuhanTotal'  => 'nullable|numeric',
+            'items.*.sisaStok'        => 'nullable|numeric',
             'items.*.jumlahDiajukan'  => 'required|numeric|min:1',
-            'items.*.estimasiNilai'   => 'required|numeric',
+            'items.*.estimasiNilai'   => 'nullable|numeric',
         ]);
 
         $tahunAkademik = $validated['tahun_akademik'];
-        $userId        = $validated['user_id'];
+        // Jika user biasa, SELALU gunakan ID sendiri dari token Sanctum
+        $userId        = ($user && $user->isUser()) ? $user->id : ($validated['user_id'] ?? $user->id);
+        $validated['user_id'] = $userId;
         $now           = Carbon::now('Asia/Jakarta');
 
         // 1. CEK PERIODE TAHUN AKADEMIK INI MASIH DIBUKA
@@ -176,12 +183,20 @@ class PengajuanController extends Controller
         }
 
         // 1.5. CEK: USER SUDAH MELAKUKAN STOCK OPNAME PADA PERIODE INI?
-        $hasStockOpname = StockOpname::where('user_id', $userId)
-            ->where('created_at', '>=', Carbon::parse($periode->mulai)->subDays(7))
-            ->exists();
+        // Superadmin bypass: Jika sesi adalah Superadmin, abaikan kewajiban stock opname
+        $isSuperAdmin = $request->user() && $request->user()->isSuperAdmin();
+        $hasStockOpname = false;
 
-        if (!$hasStockOpname) {
-            $hasStockOpname = StockOpname::where('user_id', $userId)->exists();
+        if ($isSuperAdmin) {
+            $hasStockOpname = true;
+        } else {
+            $hasStockOpname = StockOpname::where('user_id', $userId)
+                ->where('created_at', '>=', Carbon::parse($periode->mulai)->subDays(7))
+                ->exists();
+
+            if (!$hasStockOpname) {
+                $hasStockOpname = StockOpname::where('user_id', $userId)->exists();
+            }
         }
 
         if (!$hasStockOpname) {
@@ -224,59 +239,90 @@ class PengajuanController extends Controller
             ], 422);
         }
 
-        // 3. HITUNG TOTAL NILAI & JUMLAH
-        $totalNilai = 0;
-        $totalJumlahDiajukan = 0;
+        // 3. SIMPAN PENGAJUAN & DETAIL ITEM DALAM SATU TRANSAKSI DATABASE
+        return DB::transaction(function () use ($validated, $userId) {
+            // Ambil semua barang terkait
+            $itemIds = collect($validated['items'])->pluck('id')->unique();
+            $barangs = Barang::whereIn('id', $itemIds)->get()->keyBy('id');
 
-        foreach ($validated['items'] as $item) {
-            $subtotal = $item['jumlahDiajukan'] * $item['estimasiNilai'];
-            $totalNilai += $subtotal;
-            $totalJumlahDiajukan += $item['jumlahDiajukan'];
-        }
+            // Ambil stock opname user untuk barang-barang ini
+            $stockOpnames = StockOpname::where('user_id', $userId)
+                ->whereIn('barang_id', $itemIds)
+                ->get()
+                ->keyBy('barang_id');
 
-        // 4. SIMPAN HEADER PENGAJUAN
-        $pengajuan = Pengajuan::create([
-            'tahun_akademik'         => $validated['tahun_akademik'],
-            'nama_pemohon'           => $validated['nama_pemohon'],
-            'jabatan'                => $validated['jabatan'],
-            'unit'                   => $validated['unit'],
-            'status'                 => 'diajukan',
-            'total_nilai'            => $totalNilai,
-            'total_jumlah_diajukan'  => $totalJumlahDiajukan,
-            'user_id'                => $validated['user_id'],
-        ]);
-       $admins = User::whereIn('role_id', [2])->get();
-        foreach ($admins as $admin) {
-            Notification::create([
-                'user_id'      => $admin->id,
-                'title'        => 'Pengajuan ATK Baru',
-                'message'      => 'Ada pengajuan ATK baru dari ' . $validated['nama_pemohon'],
-                'pengajuan_id' => $pengajuan->id,
-                'is_read'      => false,
+            $processedItems = [];
+            $totalNilai = 0;
+            $totalJumlahDiajukan = 0;
+
+            foreach ($validated['items'] as $item) {
+                $barang = $barangs->get($item['id']);
+                if (!$barang) continue;
+
+                // Harga resmi dari master barang (fallback ke input jika master = 0)
+                $hargaSatuan = ($barang->harga_satuan > 0) ? (int)$barang->harga_satuan : (int)($item['estimasiNilai'] ?? 0);
+
+                // Sisa stok riil dari hasil verifikasi/stok fisik Stock Opname
+                $so = $stockOpnames->get($item['id']);
+                $sisaStok = $so
+                    ? ($so->hasil_verifikasi !== null ? (int)$so->hasil_verifikasi : (int)$so->stok_fisik)
+                    : (int)($item['sisaStok'] ?? 0);
+
+                $jumlahDiajukan = max(1, (int)($item['jumlahDiajukan'] ?? $item['jumlah_diajukan'] ?? 1));
+                
+                // Rumus Baru: Kebutuhan Total = Jumlah Diajukan + Sisa Stok (pencegahan manipulasi client-side)
+                $kebutuhanTotal = $jumlahDiajukan + $sisaStok;
+                $subtotal = $jumlahDiajukan * $hargaSatuan;
+
+                $totalNilai += $subtotal;
+                $totalJumlahDiajukan += $jumlahDiajukan;
+
+                $processedItems[] = [
+                    'barang_id'       => $item['id'],
+                    'kebutuhan_total' => $kebutuhanTotal,
+                    'sisa_stok'       => $sisaStok,
+                    'jumlah_diajukan' => $jumlahDiajukan,
+                    'harga_satuan'    => $hargaSatuan,
+                    'subtotal'        => $subtotal,
+                ];
+            }
+
+            // Simpan Header Pengajuan
+            $pengajuan = Pengajuan::create([
+                'tahun_akademik'        => $validated['tahun_akademik'],
+                'nama_pemohon'          => $validated['nama_pemohon'],
+                'jabatan'               => $validated['jabatan'],
+                'unit'                  => $validated['unit'],
+                'status'                => 'diajukan',
+                'total_nilai'           => $totalNilai,
+                'total_jumlah_diajukan' => $totalJumlahDiajukan,
+                'user_id'               => $userId,
             ]);
-        }
 
+            // Simpan Detail Item Pengajuan
+            foreach ($processedItems as $pItem) {
+                $pItem['pengajuan_id'] = $pengajuan->id;
+                PengajuanItem::create($pItem);
+            }
 
-        // 5. SIMPAN DETAIL ITEM
-        foreach ($validated['items'] as $item) {
-            $subtotal = $item['jumlahDiajukan'] * $item['estimasiNilai'];
+            // Buat notifikasi untuk Admin
+            $admins = User::whereIn('role_id', [1, 2])->get();
+            foreach ($admins as $admin) {
+                Notification::create([
+                    'user_id'      => $admin->id,
+                    'title'        => 'Pengajuan ATK Baru',
+                    'message'      => 'Ada pengajuan ATK baru dari ' . $validated['nama_pemohon'],
+                    'pengajuan_id' => $pengajuan->id,
+                    'is_read'      => false,
+                ]);
+            }
 
-            PengajuanItem::create([
-                'pengajuan_id'    => $pengajuan->id,
-                'barang_id'       => $item['id'],
-                'kebutuhan_total' => $item['kebutuhanTotal'],
-                'sisa_stok'       => $item['sisaStok'],
-                'jumlah_diajukan' => $item['jumlahDiajukan'],
-                'harga_satuan'    => $item['estimasiNilai'],
-                'subtotal'        => $subtotal,
+            return response()->json([
+                'success'   => true,
+                'message'   => 'Pengajuan berhasil dibuat',
+                'pengajuan' => $pengajuan->load('items.barang'),
             ]);
-        }
-
-        return response()->json([
-            'success'   => true,
-            'message'   => 'Pengajuan berhasil dibuat',
-            'pengajuan' => $pengajuan->load('items.barang'),
-        ]);
+        });
     }
 
     /**
@@ -294,10 +340,17 @@ class PengajuanController extends Controller
 
     $user = Auth::user();
 
+    if (!$user || (!$user->isAdmin() && !$user->isSuperAdmin())) {
+        return response()->json([
+            'success' => false,
+            'message' => 'Akses ditolak (403 Forbidden). Anda tidak memiliki izin untuk mengubah status pengajuan ini.',
+        ], 403);
+    }
+
     $nextStatus = $validated['status'];
 
     // ================= ADMIN & SUPERADMIN VERIFIKASI =================
-    if (in_array($nextStatus, ['diverifikasi_admin', 'ditolak_admin']) && $pengajuan->status === 'diajukan') {
+    if (in_array($nextStatus, ['diverifikasi_admin', 'ditolak_admin']) && (in_array($pengajuan->status, ['diajukan', 'pending', 'direvisi', 'draft']) || $user->isSuperAdmin() || $user->role_id === 1)) {
         $catatanAdmin = $request->input('catatan_admin') ?: ($nextStatus === 'ditolak_admin' ? 'Pengajuan ditolak oleh Admin' : null);
 
         $pengajuan->update([
@@ -501,6 +554,14 @@ class PengajuanController extends Controller
 {
     Log::info('REVISI MASUK', $request->all());
 
+    $user = Auth::user();
+    if (!$user || (!$user->isAdmin() && !$user->isSuperAdmin())) {
+        return response()->json([
+            'success' => false,
+            'message' => 'Akses ditolak (403 Forbidden). Anda tidak memiliki izin untuk merevisi item pengajuan.',
+        ], 403);
+    }
+
     $validated = $request->validate([
         'items'                     => 'required|array|min:1',
         'items.*.id'                => 'required|integer|exists:pengajuan_items,id',
@@ -508,7 +569,7 @@ class PengajuanController extends Controller
         'items.*.catatan_revisi'    => 'nullable|string',
         'items.*.kebutuhan_total'   => 'nullable|integer|min:0', // ini akan kita map ke kebutuhan_total_admin
         'items.*.sisa_stok'         => 'nullable|integer|min:0', // ini akan kita map ke sisa_stok_admin
-        'actor_user_id' => 'required|exists:users,id',
+        'actor_user_id'             => 'nullable|exists:users,id',
     ]);
 
     if ($pengajuan->status !== 'diajukan') {
@@ -572,18 +633,112 @@ class PengajuanController extends Controller
 
 
 /**
- * GET /api/pengajuan/approval
- * Super Admin → hanya pengajuan yang sudah diverifikasi admin
+ * GET /api/approval
+ * Super Admin → list pengajuan untuk verifikasi & riwayat approval
+ * Mendukung filter ?status=diverifikasi_admin (default) atau ?status=disetujui
  */
-    public function approvalList()
+    public function approvalList(Request $request)
     {
-        $data = Pengajuan::with(['items.barang', 'user'])
-            ->where('status', 'diverifikasi_admin')
+        $status = $request->query('status', 'diverifikasi_admin');
+
+        $query = Pengajuan::with(['items.barang', 'user', 'approvedBy', 'verifiedBy']);
+
+        if ($status === 'disetujui' || $status === 'approved') {
+            $data = $query->whereIn('status', ['disetujui', 'approved', 'selesai'])
+                ->orderBy('approved_at', 'desc')
+                ->orderBy('updated_at', 'desc')
+                ->get();
+            return response()->json($data);
+        }
+
+        if ($status === 'all') {
+            $pending = (clone $query)->where('status', 'diverifikasi_admin')
+                ->orderBy('created_at', 'desc')->get();
+            $approved = (clone $query)->whereIn('status', ['disetujui', 'approved', 'selesai'])
+                ->orderBy('approved_at', 'desc')
+                ->orderBy('updated_at', 'desc')->get();
+            return response()->json([
+                'pending'  => $pending,
+                'approved' => $approved,
+            ]);
+        }
+
+        // Default: diverifikasi_admin
+        $data = $query->where('status', 'diverifikasi_admin')
             ->orderBy('created_at', 'desc')
             ->get();
 
         return response()->json($data);
     }
+
+    /**
+     * PATCH /api/approval/{pengajuan}
+     * Super Admin menyetujui pengajuan yang sudah diverifikasi admin.
+     * Status berubah: diverifikasi_admin → disetujui
+     */
+    public function approveBySuperAdmin(Request $request, Pengajuan $pengajuan)
+    {
+        $user = Auth::user();
+
+        // Hanya superadmin (role_id = 1)
+        if (!$user || $user->role_id !== 1) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Hanya Super Admin yang dapat menyetujui pengajuan.',
+            ], 403);
+        }
+
+        // Hanya pengajuan berstatus diverifikasi_admin yang bisa di-approve
+        if ($pengajuan->status !== 'diverifikasi_admin') {
+            return response()->json([
+                'success' => false,
+                'message' => "Pengajuan #{$pengajuan->id} tidak dapat disetujui karena status saat ini adalah '{$pengajuan->status}'. Hanya pengajuan berstatus 'diverifikasi_admin' yang dapat disetujui.",
+            ], 422);
+        }
+
+        // Update status menjadi 'disetujui' agar masuk ke halaman Klaim Barang
+        $pengajuan->update([
+            'status'      => 'disetujui',
+            'approved_by' => $user->id,
+            'approved_at' => now(),
+        ]);
+
+        // Hapus notifikasi superadmin terkait pengajuan ini
+        Notification::where('pengajuan_id', $pengajuan->id)
+            ->where('user_id', $user->id)
+            ->delete();
+
+        // Kirim notifikasi ke user pemohon
+        Notification::create([
+            'user_id'      => $pengajuan->user_id,
+            'title'        => 'Pengajuan ATK Disetujui',
+            'message'      => "Pengajuan ATK #{$pengajuan->id} ({$pengajuan->tahun_akademik}) telah disetujui oleh Super Admin. Silakan tunggu proses klaim barang.",
+            'pengajuan_id' => $pengajuan->id,
+            'is_read'      => false,
+        ]);
+
+        // Log aktivitas
+        DB::table('admin_activity_logs')->insert([
+            'user_id'     => $user->id,
+            'action'      => 'approve_pengajuan_superadmin',
+            'description' => "Super Admin menyetujui Pengajuan #{$pengajuan->id} milik {$pengajuan->nama_pemohon} ({$pengajuan->unit})",
+            'details'     => json_encode([
+                'pengajuan_id' => $pengajuan->id,
+                'old_status'   => 'diverifikasi_admin',
+                'new_status'   => 'disetujui',
+            ]),
+            'ip_address'  => $request->ip(),
+            'created_at'  => now(),
+            'updated_at'  => now(),
+        ]);
+
+        return response()->json([
+            'success'   => true,
+            'message'   => "Pengajuan #{$pengajuan->id} berhasil disetujui oleh Super Admin.",
+            'pengajuan' => $pengajuan->fresh(['items.barang', 'user']),
+        ]);
+    }
+
     public function importBarangATK(Request $request)
     {
         $request->validate([
@@ -611,6 +766,11 @@ class PengajuanController extends Controller
 
     public function checkLimit(Request $request, $userId)
     {
+        $authUser = $request->user();
+        if ($authUser && $authUser->isUser()) {
+            $userId = $authUser->id;
+        }
+
         $tahun = $request->query('tahun');
 
         if (!$tahun) {
@@ -630,8 +790,12 @@ class PengajuanController extends Controller
             $periode = Periode::where('mulai', '<=', $now)->where('selesai', '>=', $now)->first();
         }
 
+        $isSuperAdmin = $authUser && $authUser->isSuperAdmin();
+
         $hasStockOpname = false;
-        if ($periode) {
+        if ($isSuperAdmin) {
+            $hasStockOpname = true;
+        } elseif ($periode) {
             $hasStockOpname = StockOpname::where('user_id', $userId)
                 ->where('created_at', '>=', Carbon::parse($periode->mulai)->subDays(7))
                 ->exists();
@@ -644,7 +808,7 @@ class PengajuanController extends Controller
         }
 
         return response()->json([
-            'already' => $exists,
+            'already' => $isSuperAdmin ? false : $exists,
             'has_stock_opname' => $hasStockOpname,
         ]);
     }
@@ -656,14 +820,24 @@ class PengajuanController extends Controller
      */
     public function userStatistik(Request $request)
     {
+        $authUser = $request->user();
+
+        // Cegah IDOR: user biasa HANYA boleh mengakses statistiknya sendiri
+        if ($authUser && $authUser->isUser()) {
+            $userId = $authUser->id;
+        } else {
+            $request->validate([
+                'user_id' => 'required|integer|exists:users,id',
+            ]);
+            $userId = (int) $request->query('user_id', $authUser ? $authUser->id : 0);
+        }
+
         $request->validate([
-            'user_id'         => 'required|integer|exists:users,id',
             'tahun_akademik'  => 'nullable|array',
             'tahun_akademik.*'=> 'string',
             'status'          => 'nullable|string',
         ]);
 
-        $userId = (int) $request->query('user_id');
         $tahunFilter = $request->query('tahun_akademik');
         $statusFilter = $request->query('status');
 
@@ -1161,7 +1335,7 @@ class PengajuanController extends Controller
      */
     public function destroy(Request $request, $id)
     {
-        $pengajuan = Pengajuan::findOrFail($id);
+        $pengajuan = Pengajuan::withTrashed()->findOrFail($id);
         $user = Auth::user();
 
         // Validasi aturan hapus
@@ -1184,20 +1358,46 @@ class PengajuanController extends Controller
             ], 422);
         }
 
-        // Lakukan soft delete pada items dan pengajuan
-        $pengajuan->items()->delete();
-        $pengajuan->delete();
+        // Superadmin memiliki hak force delete di segala status
+        $isForce = $isSuperAdmin && ($request->boolean('force') || $request->input('force') === 'true' || $request->input('force') === '1');
 
-        // Catat log
-        DB::table('admin_activity_logs')->insert([
-            'user_id'     => $user->id,
-            'action'      => 'delete_pengajuan',
-            'description' => "Pengajuan #{$id} berhasil dihapus (soft delete) oleh {$user->name}",
-            'details'     => json_encode(['pengajuan_id' => $id]),
-            'ip_address'  => $request->ip(),
-            'created_at'  => now(),
-            'updated_at'  => now(),
-        ]);
+        DB::transaction(function () use ($pengajuan, $user, $request, $id, $isForce) {
+            if ($isForce) {
+                // Hapus lampiran
+                if (method_exists($pengajuan, 'lampirans')) {
+                    $pengajuan->lampirans()->delete();
+                }
+                // Hapus logs revisi
+                if (method_exists($pengajuan, 'revisionLogs')) {
+                    $pengajuan->revisionLogs()->delete();
+                }
+                // Hapus pengambilan barangs dan itemsnya jika ada
+                if (method_exists($pengajuan, 'pengambilans')) {
+                    foreach ($pengajuan->pengambilans as $p) {
+                        if (method_exists($p, 'items')) {
+                            $p->items()->delete();
+                        }
+                        $p->delete();
+                    }
+                }
+                $pengajuan->items()->forceDelete();
+                $pengajuan->forceDelete();
+            } else {
+                $pengajuan->items()->delete();
+                $pengajuan->delete();
+            }
+
+            // Catat log
+            DB::table('admin_activity_logs')->insert([
+                'user_id'     => $user->id,
+                'action'      => 'delete_pengajuan',
+                'description' => "Pengajuan #{$id} berhasil dihapus " . ($isForce ? "(force delete)" : "(soft delete)") . " oleh {$user->name}",
+                'details'     => json_encode(['pengajuan_id' => $id, 'force' => $isForce]),
+                'ip_address'  => $request->ip(),
+                'created_at'  => now(),
+                'updated_at'  => now(),
+            ]);
+        });
 
         return response()->json([
             'success' => true,
@@ -1248,8 +1448,16 @@ class PengajuanController extends Controller
         $pengajuan = Pengajuan::findOrFail($id);
         $user = Auth::user();
 
+        // Ownership check: user biasa hanya boleh upload lampiran pengajuan miliknya sendiri
+        if ($user && $user->isUser() && $pengajuan->user_id !== $user->id) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Anda tidak memiliki hak untuk mengunggah lampiran pada pengajuan ini.',
+            ], 403);
+        }
+
         $validated = $request->validate([
-            'file'       => 'required|file|mimes:pdf,png,jpg,jpeg,xlsx,docx|max:10240', // Max 10MB
+            'file'       => 'required|file|mimes:pdf,png,jpg,jpeg,xlsx,docx|mimetypes:application/pdf,image/png,image/jpeg,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.wordprocessingml.document|max:10240',
             'kategori'   => 'nullable|string|in:nota,foto_fisik,lampiran_pengajuan,serah_terima',
             'keterangan' => 'nullable|string|max:255',
         ]);
@@ -1261,7 +1469,7 @@ class PengajuanController extends Controller
         $mimeType = $file->getMimeType();
 
         $uniqueName = 'lampiran_' . time() . '_' . Str::random(8) . '.' . $ext;
-        $path = $file->storeAs('lampiran_pengajuan', $uniqueName, 'public');
+        $path = $file->storeAs('lampiran_pengajuan', $uniqueName, 'local');
 
         $lampiran = PengajuanLampiran::create([
             'pengajuan_id' => $pengajuan->id,
@@ -1286,6 +1494,17 @@ class PengajuanController extends Controller
      */
     public function getLampirans($id)
     {
+        $pengajuan = Pengajuan::findOrFail($id);
+        $user = Auth::user();
+
+        // Ownership check: user biasa hanya boleh melihat lampiran pengajuan miliknya sendiri
+        if ($user && $user->isUser() && $pengajuan->user_id !== $user->id) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized.',
+            ], 403);
+        }
+
         $lampirans = PengajuanLampiran::with('user')
             ->where('pengajuan_id', $id)
             ->orderBy('created_at', 'desc')
@@ -1307,7 +1526,7 @@ class PengajuanController extends Controller
         $user = Auth::user();
 
         // Ownership check: user biasa hanya bisa download file miliknya sendiri
-        if ($user->role_id === 3) {
+        if ($user && ($user->isUser() || $user->role_id === 3)) {
             $isOwner = ($lampiran->user_id === $user->id) ||
                        ($lampiran->pengajuan && $lampiran->pengajuan->user_id === $user->id);
             if (!$isOwner) {
@@ -1318,15 +1537,19 @@ class PengajuanController extends Controller
             }
         }
 
-        // Cek file exists di storage
-        if (!Storage::disk('public')->exists($lampiran->file_path)) {
+        // Cek file exists di storage (cek disk private/local lebih dulu, fallback ke public untuk file lama)
+        $disk = Storage::disk('local')->exists($lampiran->file_path)
+            ? 'local'
+            : (Storage::disk('public')->exists($lampiran->file_path) ? 'public' : null);
+
+        if (!$disk) {
             return response()->json([
                 'success' => false,
                 'message' => 'File "' . $lampiran->file_name . '" tidak ditemukan di server. Kemungkinan file telah dipindahkan atau dihapus dari storage.',
             ], 404);
         }
 
-        $fullPath = Storage::disk('public')->path($lampiran->file_path);
+        $fullPath = Storage::disk($disk)->path($lampiran->file_path);
 
         // Cek file tidak kosong / rusak
         if (!is_readable($fullPath) || filesize($fullPath) === 0) {
@@ -1363,13 +1586,16 @@ class PengajuanController extends Controller
         $lampiran = PengajuanLampiran::findOrFail($id);
         $user = Auth::user();
 
-        if ($user->role_id === 3 && $lampiran->user_id !== $user->id) {
+        if ($user && ($user->isUser() || $user->role_id === 3) && $lampiran->user_id !== $user->id) {
             return response()->json([
                 'success' => false,
                 'message' => 'Unauthorized.',
             ], 403);
         }
 
+        if (Storage::disk('local')->exists($lampiran->file_path)) {
+            Storage::disk('local')->delete($lampiran->file_path);
+        }
         if (Storage::disk('public')->exists($lampiran->file_path)) {
             Storage::disk('public')->delete($lampiran->file_path);
         }

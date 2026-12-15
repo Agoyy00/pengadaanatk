@@ -26,4 +26,7 @@ Homestead.yaml
 Thumbs.db
 /storage/mysql_data
 *.zip
+*.sql
+.kilo/
 toArray())
+/storage/app/temp/*

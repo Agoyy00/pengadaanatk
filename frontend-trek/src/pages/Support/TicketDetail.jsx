@@ -4,7 +4,6 @@ import Swal from "sweetalert2";
 
 const API_BASE = import.meta.env.VITE_API_BASE;
 const BACKEND_BASE = import.meta.env.VITE_API_BASE; // Same pattern as Pengajuan.jsx (includes /api)
-const token = localStorage.getItem("token");
 
 // Resolve attachment URL: prepend backend base if path is relative
 // Pattern sama dengan Daftar Barang ATK (Pengajuan.jsx) yang sudah work di production
@@ -38,6 +37,7 @@ const STATUS_CONFIG = {
 const STATUS_FLOW = ["open", "process", "complete"];
 
 export default function TicketDetail() {
+  const token = localStorage.getItem("token");
   const { id } = useParams();
   const navigate = useNavigate();
   const [ticket, setTicket] = useState(null);
@@ -341,7 +341,7 @@ export default function TicketDetail() {
   ];
 
   return (
-    <div style={{ maxWidth: 900, margin: "0 auto", height: "calc(100vh - 40px)", display: "flex", flexDirection: "column" }}>
+    <div style={{ maxWidth: 900, margin: "0 auto", width: "100%", minHeight: "calc(100vh - 120px)", display: "flex", flexDirection: "column" }}>
       {/* Header */}
       <div style={{
         background: "#fff",

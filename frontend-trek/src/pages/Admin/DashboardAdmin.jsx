@@ -10,15 +10,15 @@ import {
   FaCheckCircle,
   FaArrowRight,
   FaSyncAlt,
-  FaHistory,
-  FaBell,
-  FaUserTag
+  FaBell
 } from "react-icons/fa";
+
 import "../../css/layout.css";
 import "../../css/DashboardSuperadmin.css";
 import RoleSwitcher from "../../components/RoleSwitcher";
 import SidebarLogo from "../../components/SidebarLogo";
 import useSupportUnread from "../../hooks/useSupportUnread";
+import useRealtimeNotifications from "../../hooks/useRealtimeNotifications";
 import api from "../../api";
 
 export default function DashboardAdmin() {
@@ -54,6 +54,13 @@ export default function DashboardAdmin() {
   const [loadingSummary, setLoadingSummary] = useState(true);
   const [notifications, setNotifications] = useState([]);
   const [loadingNotif, setLoadingNotif] = useState(false);
+  const { notifications: sseNotifs } = useRealtimeNotifications("admin");
+
+  useEffect(() => {
+    if (sseNotifs && sseNotifs.length > 0) {
+      setNotifications(sseNotifs);
+    }
+  }, [sseNotifs]);
 
   // =========================
   // FETCH DASHBOARD SUMMARY
@@ -112,6 +119,8 @@ export default function DashboardAdmin() {
     return [
       { label: "Dashboard Admin", to: "/dashboardadmin", active: true },
       { label: "Verifikasi Pengajuan", to: "/verifikasi" },
+      { label: "Klaim Barang User", to: "/klaim-barang" },
+      { label: "Monitoring Stok Real", to: "/monitoring-stok-real" },
       { label: "Kelola Barang ATK", to: "/kelola-barang" },
       { label: "Grafik Usulan Barang", to: "/grafik-usulan-barang" },
       { label: "Stock Opname Barang", to: "/stock-opname" },
@@ -119,7 +128,7 @@ export default function DashboardAdmin() {
     ];
   }, []);
 
-  const [isSidebarOpen, setIsSidebarOpen] = useState(window.innerWidth > 768);
+  const [isSidebarOpen, setIsSidebarOpen] = useState(window.innerWidth > 1024);
 
   return (
     <div className="layout">
@@ -133,7 +142,7 @@ export default function DashboardAdmin() {
         />
       )}
       <aside className={`sidebar ${isSidebarOpen ? "open" : ""}`}>
-        <SidebarLogo />
+        <SidebarLogo onClose={() => setIsSidebarOpen(false)} />
 
         <nav className="sidebar-menu">
           {sidebarMenus.map((m) => {
@@ -145,6 +154,7 @@ export default function DashboardAdmin() {
                 className={`menu-item ${isActive ? "active" : ""}`}
                 style={{ cursor: isActive ? "default" : "pointer" }}
                 onClick={() => {
+                  if (window.innerWidth <= 1024) setIsSidebarOpen(false);
                   if (!isActive) navigate(m.to);
                 }}
               >
@@ -231,7 +241,8 @@ export default function DashboardAdmin() {
                 }}
                 title="Muat ulang data statistik"
               >
-                <FaSyncAlt className={loadingSummary ? "fa-spin" : ""} /> Refresh Data
+                <FaSyncAlt className={loadingSummary ? "fa-spin" : ""} />
+                {loadingSummary ? "Memuat..." : "Refresh Data"}
               </button>
             </div>
 

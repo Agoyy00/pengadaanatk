@@ -515,10 +515,11 @@
 }
 
 .modal-close-btn {
-  background: rgba(255, 255, 255, 0.1);
+  background: #fee2e2;
   border: none;
-  color: #cbd5e1;
+  color: #dc2626;
   font-size: 22px;
+  font-weight: bold;
   width: 32px;
   height: 32px;
   border-radius: 50%;
@@ -530,7 +531,7 @@
 }
 
 .modal-close-btn:hover {
-  background: rgba(239, 68, 68, 0.85);
+  background: #ef4444;
   color: #ffffff;
 }
 
@@ -681,13 +682,15 @@
 .revisi-table-card {
   border: 1px solid #e2e8f0;
   border-radius: 10px;
-  overflow: hidden;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
   background: #ffffff;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
 }
 
 .revisi-modal-table {
   width: 100%;
+  min-width: 620px;
   border-collapse: collapse;
   table-layout: auto;
   font-size: 12.5px;
@@ -744,9 +747,9 @@
 .btn-counter {
   width: 24px;
   height: 28px;
-  background: #eff6ff;
-  color: #2563eb;
-  border: 1px solid #bfdbfe;
+  background: #ffffff;
+  color: #000000;
+  border: 1px solid #d1d5db;
   border-radius: 5px;
   font-weight: 800;
   font-size: 13px;
@@ -759,21 +762,21 @@
 }
 
 .btn-counter:hover {
-  background: #2563eb;
-  color: #ffffff;
-  border-color: #2563eb;
+  background: #f3f4f6;
+  color: #000000;
+  border-color: #9ca3af;
 }
 
 .btn-counter-amber {
-  background: #fffbeb;
-  color: #d97706;
-  border-color: #fde68a;
+  background: #ffffff;
+  color: #000000;
+  border-color: #d1d5db;
 }
 
 .btn-counter-amber:hover {
-  background: #d97706;
-  color: #ffffff;
-  border-color: #d97706;
+  background: #f3f4f6;
+  color: #000000;
+  border-color: #9ca3af;
 }
 
 .input-revisi {
@@ -1155,6 +1158,7 @@
 /* RESPONSIVE MEDIA QUERIES */
 @media (max-width: 768px) {
   .modal-container {
+    width: 96%;
     max-height: 95vh;
   }
 
@@ -1165,10 +1169,35 @@
   .modal-footer {
     flex-direction: column;
     align-items: stretch;
+    gap: 10px;
   }
 
   .modal-footer-btns {
-    justify-content: flex-end;
+    width: 100%;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .modal-footer-btns button {
+    flex: 1;
+    text-align: center;
+    justify-content: center;
+  }
+
+  .total-summary-card {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .riwayat-filter-box {
+    padding: 14px 16px;
+    border-radius: 12px;
+  }
+
+  .riwayat-filter-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
   }
 }
 

@@ -10,6 +10,7 @@ use App\Models\PengambilanBarangItem;
 use App\Models\Barang;
 use App\Models\BarangAuditLog;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -23,8 +24,15 @@ class PengambilanBarangController extends Controller
      */
     public function index(Request $request)
     {
+        $user = $request->user();
         $query = PengambilanBarang::with(['pengajuan.user', 'items.barang', 'creator'])
             ->orderBy('created_at', 'desc');
+
+        if ($user && $user->isUser()) {
+            $query->whereHas('pengajuan', function ($pq) use ($user) {
+                $pq->where('user_id', $user->id);
+            });
+        }
 
         if ($request->filled('search')) {
             $s = $request->search;
@@ -59,8 +67,13 @@ class PengambilanBarangController extends Controller
      */
     public function show($id)
     {
+        $user = Auth::user();
         $pengambilan = PengambilanBarang::with(['pengajuan.items.barang', 'items.barang', 'creator'])
             ->findOrFail($id);
+
+        if ($user && $user->isUser() && $pengambilan->pengajuan && $pengambilan->pengajuan->user_id !== $user->id) {
+            return response()->json(['success' => false, 'message' => 'Unauthorized'], 403);
+        }
 
         return response()->json([
             'success' => true,
@@ -74,7 +87,12 @@ class PengambilanBarangController extends Controller
      */
     public function getByPengajuan($pengajuanId)
     {
+        $user = Auth::user();
         $pengajuan = Pengajuan::with(['items.barang', 'user'])->findOrFail($pengajuanId);
+
+        if ($user && $user->isUser() && $pengajuan->user_id !== $user->id) {
+            return response()->json(['success' => false, 'message' => 'Unauthorized'], 403);
+        }
 
         // Ambil seluruh riwayat pengambilan untuk pengajuan ini
         $pengambilans = PengambilanBarang::with(['items.barang', 'creator'])
@@ -129,7 +147,16 @@ class PengambilanBarangController extends Controller
      */
     public function store(Request $request, $pengajuanId)
     {
+        $user = $request->user();
         $pengajuan = Pengajuan::with('items.barang')->findOrFail($pengajuanId);
+
+        // Ownership check: user biasa hanya boleh serah terima barang miliknya sendiri
+        if ($user && $user->isUser() && $pengajuan->user_id !== $user->id) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Anda tidak memiliki hak untuk melakukan serah terima pada pengajuan ini.',
+            ], 403);
+        }
 
         // Validasi: Status pengajuan harus disetujui / approved / diverifikasi / sebagian
         $allowedStatuses = ['disetujui', 'approved', 'diverifikasi', 'verified', 'sebagian', 'partially_taken'];
@@ -279,6 +306,11 @@ class PengambilanBarangController extends Controller
     {
         $pengambilan = PengambilanBarang::with(['pengajuan.user', 'items.barang', 'creator'])
             ->findOrFail($id);
+
+        $user = Auth::user();
+        if ($user && $user->isUser() && $pengambilan->pengajuan && $pengambilan->pengajuan->user_id !== $user->id) {
+            abort(403, 'Unauthorized access to this document.');
+        }
 
         $pdf = Pdf::loadView('pdf.pengambilan_barang', [
             'pengambilan' => $pengambilan,

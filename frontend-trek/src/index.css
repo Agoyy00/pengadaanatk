@@ -4,13 +4,19 @@
     transition: background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
-body {
+html, body {
     margin: 0;
     padding: 0;
+    width: 100%;
+    max-width: 100%;
+    overflow-x: hidden;
     background-color: #f8fafc;
     color: #0f172a;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    -webkit-overflow-scrolling: touch;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
 }
 
 /* Beautiful Modern Scrollbar */
@@ -89,4 +95,27 @@ label {
 
 .btn-login:active {
   transform: translateY(0);
+}
+
+/* Mobile Touch & Form Optimizations */
+@media (max-width: 768px) {
+  input, select, textarea {
+    font-size: 16px !important; /* Prevents auto-zoom on iOS */
+    padding: 10px 12px;
+  }
+  
+  .container {
+    width: calc(100% - 32px);
+    margin: 30px auto;
+    padding: 20px;
+    border-radius: 16px;
+  }
+}
+
+/* Global Responsive Table Safety */
+.table-wrapper {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
 }

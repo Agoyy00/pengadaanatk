@@ -8,12 +8,9 @@ import {
   FaHeadset,
   FaSyncAlt,
   FaArrowRight,
-  FaBell,
-  FaCheckCircle,
-  FaFileAlt,
-  FaDownload,
-  FaCalendarAlt
+  FaBell
 } from "react-icons/fa";
+
 import "../../css/DashboardUser.css";
 import "../../css/layout.css";
 import "../../css/DashboardSuperadmin.css";
@@ -21,6 +18,7 @@ import RoleSwitcher from "../../components/RoleSwitcher";
 import PeriodeTimer from "../../components/PeriodeTimer";
 import SidebarLogo from "../../components/SidebarLogo";
 import useSupportUnread from "../../hooks/useSupportUnread";
+import useRealtimeNotifications from "../../hooks/useRealtimeNotifications";
 import api from "../../api";
 
 export default function DashboardUser() {
@@ -48,6 +46,21 @@ export default function DashboardUser() {
   const [notifications, setNotifications] = useState([]);
   const [loadingNotif, setLoadingNotif] = useState(false);
   const [userTickets, setUserTickets] = useState([]);
+  const { notifications: sseNotifs } = useRealtimeNotifications("user");
+
+  useEffect(() => {
+    if (sseNotifs && sseNotifs.length > 0) {
+      const filtered = sseNotifs.filter((n) => {
+        const title = (n.title || "").toLowerCase();
+        const msg = (n.message || n.pesan || "").toLowerCase();
+        if (title.includes("tiket support baru")) return false;
+        if (msg.startsWith("user ") && msg.includes("membuat tiket")) return false;
+        if (msg.startsWith("user ") && msg.includes("mengirim balasan")) return false;
+        return true;
+      });
+      setNotifications(filtered);
+    }
+  }, [sseNotifs]);
 
   // =========================
   // LOAD DASHBOARD DATA
@@ -64,7 +77,7 @@ export default function DashboardUser() {
         api.get("/periode/active"),
         api.get(`/pengajuan?user_id=${userId}`),
         api.get(`/notifications?user_id=${userId}&role=user`),
-        api.get("/support/tickets"),
+        api.get("/support-tickets"),
       ]);
 
       // 1. PERIODE
@@ -164,10 +177,6 @@ export default function DashboardUser() {
 
   useEffect(() => {
     loadDashboardData(false);
-    const intervalId = setInterval(() => {
-      loadDashboardData(true);
-    }, 30000);
-    return () => clearInterval(intervalId);
   }, [loadDashboardData]);
 
   // Format Currency
@@ -191,12 +200,13 @@ export default function DashboardUser() {
       { label: "Stock Opname Barang", to: "/stock-opname" },
       { label: "Buat Pengajuan Baru", to: "/pengajuan" },
       { label: "Riwayat Pengajuan", to: "/riwayat" },
+      { label: "Data ATK", to: "/data-atk" },
       { label: "Template Dokumen", to: "/template-dokumen" },
       { label: "Support", to: "/support" },
     ];
   }, []);
 
-  const [isSidebarOpen, setIsSidebarOpen] = useState(window.innerWidth > 768);
+  const [isSidebarOpen, setIsSidebarOpen] = useState(window.innerWidth > 1024);
 
   const handleQuickAction = (action) => {
     if (action === "stock-opname") {
@@ -220,7 +230,7 @@ export default function DashboardUser() {
         />
       )}
       <aside className={`sidebar ${isSidebarOpen ? "open" : ""}`}>
-        <SidebarLogo />
+        <SidebarLogo onClose={() => setIsSidebarOpen(false)} />
 
         <nav className="sidebar-menu">
           {sidebarMenus.map((m) => {
@@ -232,6 +242,7 @@ export default function DashboardUser() {
                 className={`menu-item ${isActive ? "active" : ""}`}
                 style={{ cursor: isActive ? "default" : "pointer" }}
                 onClick={() => {
+                  if (window.innerWidth <= 1024) setIsSidebarOpen(false);
                   if (!isActive) navigate(m.to);
                 }}
               >
@@ -305,7 +316,8 @@ export default function DashboardUser() {
                   boxShadow: "none",
                   display: "inline-flex",
                   alignItems: "center",
-                  gap: 8
+                  gap: 8,
+                  cursor: "pointer",
                 }}
                 title="Muat ulang data dashboard"
               >

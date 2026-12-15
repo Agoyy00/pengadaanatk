@@ -7,8 +7,8 @@ export default function DesktopSidebarToggle({ isSidebarOpen, setIsSidebarOpen }
 
   useEffect(() => {
     const handleMouseMove = (e) => {
-      // Only run on desktop
-      if (window.innerWidth <= 768) return;
+      // Only run on wide desktop with mouse
+      if (window.innerWidth <= 1024) return;
 
       // Jika kursor berada di tepi kiri layar (x <= 40px), tampilkan tombol
       if (e.clientX <= 40) {
@@ -25,8 +25,8 @@ export default function DesktopSidebarToggle({ isSidebarOpen, setIsSidebarOpen }
     };
   }, []);
 
-  // Tidak render di mobile karena mobile menggunakan hamburger di topbar
-  if (window.innerWidth <= 768) return null;
+  // Tidak render di mobile/tablet karena menggunakan hamburger di topbar
+  if (window.innerWidth <= 1024) return null;
 
   return (
     <button 

@@ -45,11 +45,19 @@ class BarangATKImport implements ToModel, WithHeadingRow
         $kode = 'ATK-' . str_pad($this->nextNumber, 3, '0', STR_PAD_LEFT);
         $this->nextNumber++;
 
+        $rawSatuan = trim($row['satuan'] ?? $row['satuan_barang'] ?? 'Dus');
+        $satuan = !empty($rawSatuan) ? ucwords(strtolower(preg_replace('/\s+/', ' ', $rawSatuan))) : 'Dus';
+
         $barang = Barang::create([
             'kode'         => $kode,
             'nama'         => $nama,
-            'satuan'       => 'dus',
+            'satuan'       => $satuan,
             'harga_satuan' => $harga,
+        ]);
+
+        \App\Models\Option::firstOrCreate([
+            'type'  => 'satuan',
+            'value' => $satuan,
         ]);
 
         BarangAuditLog::create([

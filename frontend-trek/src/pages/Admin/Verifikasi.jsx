@@ -12,7 +12,6 @@ import RoleSwitcher from "../../components/RoleSwitcher";
 
 
 const API_BASE = import.meta.env.VITE_API_BASE;
-const token = localStorage.getItem("token");
 
 import SidebarLogo from "../../components/SidebarLogo";
 import useSupportUnread from "../../hooks/useSupportUnread";
@@ -20,6 +19,7 @@ import useSupportUnread from "../../hooks/useSupportUnread";
 export default function Verifikasi() {
   const navigate = useNavigate();
   const location = useLocation();
+  const token = localStorage.getItem("token");
   const { supportUnreadCount } = useSupportUnread("admin");
 
   const [data, setData] = useState([]);
@@ -187,6 +187,8 @@ const downloadPdfAdmin = async (id, status) => {
         { label: "Grafik Belanja", to: "/superadmin/grafik-belanja" },
         { label: "Verifikasi Pengajuan", to: "/verifikasi", active: location.pathname === "/verifikasi" },
         { label: "Approval Pengajuan", to: "/approval" },
+        { label: "Klaim Barang User", to: "/klaim-barang" },
+        { label: "Monitoring Stok Real", to: "/monitoring-stok-real" },
         { label: "Tambah & Kelola User", to: "/tambahuser" },
         { label: "Atur Periode", to: "/periode" },
         { label: "Daftar Barang ATK", to: "/superadmin/daftar-barang" },
@@ -197,12 +199,14 @@ const downloadPdfAdmin = async (id, status) => {
         return [
           { label: "Dashboard Admin", to: "/dashboardadmin" },
           { label: "Verifikasi Pengajuan", to: "/verifikasi", active: true },
+          { label: "Klaim Barang User", to: "/klaim-barang" },
+          { label: "Monitoring Stok Real", to: "/monitoring-stok-real" },
           { label: "Kelola Barang ATK", to: "/kelola-barang" },
           { label: "Grafik Usulan Barang", to: "/grafik-usulan-barang" },
           { label: "Stock Opname Barang", to: "/stock-opname" },
           { label: "Support", to: "/support" },
         ];
-     }
+      }
   }, [role]);
 
   const formatRole = (role) => {
@@ -602,7 +606,7 @@ const submitVerifikasi = async (pengajuanId) => {
     );
   };
   
-  const [isSidebarOpen, setIsSidebarOpen] = useState(window.innerWidth > 768);
+  const [isSidebarOpen, setIsSidebarOpen] = useState(window.innerWidth > 1024);
 
   return (
     <div className="layout">
@@ -615,7 +619,7 @@ const submitVerifikasi = async (pengajuanId) => {
         />
       )}
       <aside className={`sidebar ${isSidebarOpen ? "open" : ""}`}>
-        <SidebarLogo />
+        <SidebarLogo onClose={() => setIsSidebarOpen(false)} />
 
         <nav className="sidebar-menu">
           {sidebarMenus.map((m) => {
@@ -627,6 +631,7 @@ const submitVerifikasi = async (pengajuanId) => {
                 className={`menu-item ${isActive ? "active" : ""}`}
                 style={{ cursor: isActive ? "default" : "pointer" }}
                 onClick={() => {
+                  if (window.innerWidth <= 1024) setIsSidebarOpen(false);
                   if (!isActive) navigate(m.to);
                 }}
               >

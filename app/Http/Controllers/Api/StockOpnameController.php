@@ -192,7 +192,7 @@ class StockOpnameController extends Controller
             'unit'               => $validated['unit'],
             'stok_sistem'        => $stok_sistem,
             'stok_fisik'         => $stok_fisik,
-            'satuan'             => $validated['satuan'] ?? $barang->satuan ?? 'Pcs',
+            'satuan'             => ucwords(strtolower(trim($validated['satuan'] ?? $barang->satuan ?? 'Pcs'))),
             'selisih'            => $selisih,
             'rincian_satuan'     => $validated['rincian_satuan'] ?? null,
             'keterangan'         => $validated['keterangan'] ?? null,
@@ -280,7 +280,7 @@ class StockOpnameController extends Controller
                     'unit'        => $bulkUnit,
                     'stok_sistem' => $stok_sistem,
                     'stok_fisik'  => $stok_fisik,
-                    'satuan'      => $item['satuan'],
+                    'satuan'      => ucwords(strtolower(trim($item['satuan'] ?? $barang->satuan ?? 'Pcs'))),
                     'selisih'     => $selisih,
                     'status'      => 'pending',
                 ]);
@@ -491,10 +491,138 @@ class StockOpnameController extends Controller
 
         $count = $query->delete();
 
+        // LOG ACTIVITY
+        \Illuminate\Support\Facades\DB::table('admin_activity_logs')->insert([
+            'user_id'     => $user->id,
+            'action'      => 'stock_opname_bulk_delete',
+            'description' => "Admin menghapus {$count} laporan stock opname",
+            'details'     => json_encode(['count' => $count, 'ids' => $validated['ids']]),
+            'ip_address'  => $request->ip(),
+            'created_at'  => now(),
+            'updated_at'  => now(),
+        ]);
+
         return response()->json([
             'success' => true,
             'message' => "{$count} laporan stock opname berhasil dihapus.",
             'count'   => $count
+        ]);
+    }
+
+    public function reset(Request $request, $id)
+    {
+        $stockOpname = StockOpname::findOrFail($id);
+        $user = $request->user();
+
+        if ($user->isUser()) {
+            return response()->json(['success' => false, 'message' => 'Unauthorized'], 403);
+        }
+
+        $stockOpname->update([
+            'status' => 'pending',
+            'hasil_verifikasi' => null,
+            'approved_by' => null,
+            'approved_at' => null,
+        ]);
+
+        \Illuminate\Support\Facades\DB::table('admin_activity_logs')->insert([
+            'user_id'     => $user->id,
+            'action'      => 'stock_opname_verify',
+            'description' => "Admin mereset status Laporan Stock Opname #{$stockOpname->id} ke pending",
+            'details'     => json_encode(['status' => 'pending']),
+            'ip_address'  => $request->ip(),
+            'created_at'  => now(),
+            'updated_at'  => now(),
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Status laporan stock opname berhasil direset ke pending.',
+            'data'    => $stockOpname->load(['barang', 'user'])
+        ]);
+    }
+
+    public function bulkVerify(Request $request)
+    {
+        $validated = $request->validate([
+            'ids'    => 'required|array|min:1',
+            'ids.*'  => 'required|integer',
+            'action' => 'nullable|string|in:verify,approve,reject,reset'
+        ]);
+
+        $action = $validated['action'] ?? 'verify';
+        $user = $request->user();
+
+        if ($user->isUser()) {
+            return response()->json(['success' => false, 'message' => 'Unauthorized'], 403);
+        }
+
+        if ($action === 'approve' && !$user->isSuperAdmin()) {
+            return response()->json(['success' => false, 'message' => 'Hanya Superadmin yang dapat menyetujui stock opname.'], 403);
+        }
+
+        $opnames = StockOpname::whereIn('id', $validated['ids'])->get();
+        $updatedCount = 0;
+
+        DB::transaction(function () use ($opnames, $action, $user, $request, &$updatedCount) {
+            foreach ($opnames as $so) {
+                if ($action === 'approve') {
+                    $so->update([
+                        'status'      => 'approved',
+                        'approved_by' => $user->id,
+                        'approved_at' => now(),
+                    ]);
+
+                    $barang = Barang::find($so->barang_id);
+                    if ($barang) {
+                        $oldData = $barang->toArray();
+                        $barang->update([
+                            'stok' => $so->hasil_verifikasi ?? $so->stok_fisik
+                        ]);
+                        BarangAuditLog::create([
+                            'barang_id' => $barang->id,
+                            'user_id'   => $user->id,
+                            'action'    => 'update',
+                            'old_data'  => json_encode($oldData),
+                            'new_data'  => json_encode($barang->toArray()),
+                        ]);
+                    }
+                    $updatedCount++;
+                } elseif ($action === 'verify') {
+                    $so->update([
+                        'status' => 'verified',
+                        'hasil_verifikasi' => $so->stok_fisik
+                    ]);
+                    $updatedCount++;
+                } elseif ($action === 'reject') {
+                    $so->update(['status' => 'rejected']);
+                    $updatedCount++;
+                } elseif ($action === 'reset') {
+                    $so->update([
+                        'status' => 'pending',
+                        'hasil_verifikasi' => null,
+                        'approved_by' => null,
+                        'approved_at' => null,
+                    ]);
+                    $updatedCount++;
+                }
+            }
+
+            \Illuminate\Support\Facades\DB::table('admin_activity_logs')->insert([
+                'user_id'     => $user->id,
+                'action'      => 'stock_opname_bulk_' . $action,
+                'description' => "Admin memproses {$updatedCount} laporan stock opname ({$action})",
+                'details'     => json_encode(['action' => $action, 'count' => $updatedCount]),
+                'ip_address'  => $request->ip(),
+                'created_at'  => now(),
+                'updated_at'  => now(),
+            ]);
+        });
+
+        return response()->json([
+            'success' => true,
+            'message' => "{$updatedCount} laporan stock opname berhasil diproses ({$action}).",
+            'count'   => $updatedCount
         ]);
     }
 }

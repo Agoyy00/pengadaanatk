@@ -41,6 +41,7 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'password'          => 'hashed',
             'is_ldap'           => 'boolean',
+            'role_id'           => 'integer',
         ];
     }
 
@@ -55,17 +56,17 @@ class User extends Authenticatable
 
     public function isSuperAdmin(): bool
     {
-        return $this->role_id === 1 || $this->role?->name === 'superadmin';
+        return (int) $this->role_id === 1 || strtolower($this->role?->name ?? '') === 'superadmin';
     }
 
     public function isAdmin(): bool
     {
-        return $this->role_id === 2 || $this->role?->name === 'admin';
+        return (int) $this->role_id === 2 || strtolower($this->role?->name ?? '') === 'admin';
     }
 
     public function isUser(): bool
     {
-        return $this->role_id === 3 || $this->role?->name === 'user';
+        return (int) $this->role_id === 3 || strtolower($this->role?->name ?? '') === 'user';
     }
 
 }

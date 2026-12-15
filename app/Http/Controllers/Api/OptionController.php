@@ -50,6 +50,9 @@ class OptionController extends Controller
         ]);
 
         $val = trim($request->input('value'));
+        if ($type === 'satuan') {
+            $val = ucwords(strtolower(preg_replace('/\s+/', ' ', $val)));
+        }
 
         $option = Option::firstOrCreate([
             'type' => $type,
@@ -72,17 +75,24 @@ class OptionController extends Controller
         $option = Option::findOrFail($id);
         $oldValue = $option->value;
         $newValue = trim($request->input('value'));
+        if ($option->type === 'satuan') {
+            $newValue = ucwords(strtolower(preg_replace('/\s+/', ' ', $newValue)));
+        }
 
         $option->value = $newValue;
         $option->save();
 
-        // Cascade update to pengajuans table
+        // Cascade update to related tables
         if ($option->type === 'jabatan') {
             \App\Models\Pengajuan::where('jabatan', $oldValue)->update(['jabatan' => $newValue]);
         } elseif ($option->type === 'unit') {
             \App\Models\Pengajuan::where('unit', $oldValue)->update(['unit' => $newValue]);
-            // Cascade update to users table
-            \App\Models\User::where('fakultas', $oldValue)->update(['fakultas' => $newValue]);
+            \App\Models\User::where('unit', $oldValue)->update(['unit' => $newValue]);
+            \App\Models\StockOpname::where('unit', $oldValue)->update(['unit' => $newValue]);
+
+            if (\Illuminate\Support\Facades\Schema::hasColumn('users', 'fakultas')) {
+                \App\Models\User::where('fakultas', $oldValue)->update(['fakultas' => $newValue]);
+            }
         }
 
         return response()->json([

@@ -17,11 +17,13 @@ export default function AdminSupport() {
   const currentTab = searchParams.get("tab") || "tiket";
 
   const { supportUnreadCount } = useSupportUnread("admin");
-  const [isSidebarOpen, setIsSidebarOpen] = useState(window.innerWidth > 768);
+  const [isSidebarOpen, setIsSidebarOpen] = useState(window.innerWidth > 1024);
 
   const sidebarMenus = [
     { label: "Dashboard Admin", to: "/dashboardadmin" },
     { label: "Verifikasi Pengajuan", to: "/verifikasi" },
+    { label: "Klaim Barang User", to: "/klaim-barang" },
+    { label: "Monitoring Stok Real", to: "/monitoring-stok-real" },
     { label: "Kelola Barang ATK", to: "/kelola-barang" },
     { label: "Grafik Usulan Barang", to: "/grafik-usulan-barang" },
     { label: "Stock Opname Barang", to: "/stock-opname" },
@@ -47,7 +49,7 @@ export default function AdminSupport() {
         <div className="sidebar-overlay open" onClick={() => setIsSidebarOpen(false)} />
       )}
       <aside className={`sidebar ${isSidebarOpen ? "open" : ""}`}>
-        <SidebarLogo />
+        <SidebarLogo onClose={() => setIsSidebarOpen(false)} />
         <nav className="sidebar-menu">
           {sidebarMenus.map((m) => {
             const isActive = m.active || location.pathname === m.to;
@@ -58,6 +60,7 @@ export default function AdminSupport() {
                 className={`menu-item ${isActive ? "active" : ""}`}
                 style={{ cursor: isActive ? "default" : "pointer" }}
                 onClick={() => {
+                  if (window.innerWidth <= 1024) setIsSidebarOpen(false);
                   if (!isActive) navigate(m.to);
                 }}
               >

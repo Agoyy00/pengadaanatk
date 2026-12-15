@@ -8,6 +8,7 @@ import "../../css/layout.css";
 import RoleSwitcher from "../../components/RoleSwitcher";
 import PeriodeTimer from "../../components/PeriodeTimer";
 import FormPengambilanModal from "../../components/FormPengambilanModal";
+import FormDistribusiInternalModal from "../../components/FormDistribusiInternalModal";
 import LampiranModal from "../../components/LampiranModal";
 import {
   BarChart,
@@ -26,15 +27,7 @@ import {
   Line,
 } from "recharts";
 import {
-  FaCalendarAlt,
-  FaFilter,
-  FaUndo,
-  FaInbox,
-  FaPlus,
-  FaFolderOpen,
-  FaFileAlt,
-  FaCheckCircle,
-  FaHistory
+  FaInbox
 } from "react-icons/fa";
 
 
@@ -178,6 +171,7 @@ export default function Riwayat() {
   // Modal Lampiran & Pengambilan State
   const [lampiranPengajuanId, setLampiranPengajuanId] = useState(null);
   const [pengambilanPengajuan, setPengambilanPengajuan] = useState(null);
+  const [distribusiModalOpen, setDistribusiModalOpen] = useState(false);
 
   // Modal Revisi State
   const [selectedPengajuan, setSelectedPengajuan] = useState(null); // pengajuan object
@@ -291,6 +285,7 @@ export default function Riwayat() {
       { label: "Stock Opname Barang", to: "/stock-opname" },
       { label: "Buat Pengajuan Baru", to: "/pengajuan" },
       { label: "Riwayat Pengajuan", to: "/riwayat", active: true },
+      { label: "Data ATK", to: "/data-atk" },
       { label: "Template Dokumen", to: "/template-dokumen" },
       { label: "Support", to: "/support" },
     ];
@@ -771,6 +766,7 @@ export default function Riwayat() {
       <input
         type="text"
         inputMode="numeric"
+        pattern="[0-9]*"
         className={`input-revisi ${className}`}
         value={display}
         onChange={handleChange}
@@ -783,7 +779,7 @@ export default function Riwayat() {
   };
 
    
-  const [isSidebarOpen, setIsSidebarOpen] = useState(window.innerWidth > 768);
+  const [isSidebarOpen, setIsSidebarOpen] = useState(window.innerWidth > 1024);
 
   const handleOpenSerahTerima = (p) => {
     try {
@@ -810,7 +806,7 @@ export default function Riwayat() {
         />
       )}
       <aside className={`sidebar ${isSidebarOpen ? "open" : ""}`}>
-        <SidebarLogo />
+        <SidebarLogo onClose={() => setIsSidebarOpen(false)} />
 
         <nav className="sidebar-menu">
           {sidebarMenus.map((m) => {
@@ -822,6 +818,7 @@ export default function Riwayat() {
                 className={`menu-item ${isActive ? "active" : ""}`}
                 style={{ cursor: isActive ? "default" : "pointer" }}
                 onClick={() => {
+                  if (window.innerWidth <= 1024) setIsSidebarOpen(false);
                   if (!isActive) navigate(m.to);
                 }}
               >
@@ -988,7 +985,29 @@ export default function Riwayat() {
                       setShowArchiveYears(false);
                     }}
                   >
-                    <FaUndo style={{ fontSize: "11px" }} /> Reset Filter
+                    Reset Filter
+                  </button>
+                </div>
+                <div>
+                  <button
+                    type="button"
+                    onClick={() => setDistribusiModalOpen(true)}
+                    style={{
+                      padding: "6px 14px",
+                      borderRadius: 8,
+                      border: "none",
+                      background: "linear-gradient(135deg, #0284c7, #0369a1)",
+                      color: "#fff",
+                      fontSize: 12,
+                      fontWeight: 700,
+                      cursor: "pointer",
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: 6,
+                      boxShadow: "0 2px 6px rgba(2,132,199,0.25)",
+                    }}
+                  >
+                    Form Pengambilan Barang
                   </button>
                 </div>
               </div>
@@ -1014,7 +1033,7 @@ export default function Riwayat() {
                       onClick={() => navigate("/pengajuan")}
                       style={{ marginTop: 6, borderRadius: 10, padding: "10px 20px", display: "inline-flex", alignItems: "center", gap: 8 }}
                     >
-                      <FaPlus /> Buat Pengajuan Sekarang
+                      Buat Pengajuan Sekarang
                     </button>
                   </div>
                 ) : (
@@ -1123,7 +1142,7 @@ export default function Riwayat() {
                                       cursor: "pointer",
                                     }}
                                   >
-                                    📎 Lampiran ({p.lampirans?.length || 0})
+                                    Lampiran ({p.lampirans?.length || 0})
                                   </button>
 
                                   {/* Unduh Bukti Pengajuan (PDF) */}
@@ -1141,7 +1160,7 @@ export default function Riwayat() {
                                       cursor: "pointer",
                                     }}
                                   >
-                                    ⬇️ Unduh Bukti
+                                    Unduh Bukti
                                   </button>
 
                                   {/* Form Pengambilan Barang (Jika Disetujui / Selesai) */}
@@ -1160,7 +1179,7 @@ export default function Riwayat() {
                                         cursor: "pointer",
                                       }}
                                     >
-                                      {p.status === "selesai" ? "📄 Berita Acara" : "📦 Serah Terima"}
+                                      {p.status === "selesai" ? "Berita Acara" : "Serah Terima"}
                                     </button>
                                   )}
 
@@ -1180,7 +1199,7 @@ export default function Riwayat() {
                                         cursor: "pointer",
                                       }}
                                     >
-                                      ❌ Batalkan
+                                      Batalkan
                                     </button>
                                   )}
 
@@ -1200,7 +1219,7 @@ export default function Riwayat() {
                                         cursor: "pointer",
                                       }}
                                     >
-                                      🗑️ Hapus
+                                      Hapus
                                     </button>
                                   )}
                                 </div>
@@ -1800,18 +1819,27 @@ export default function Riwayat() {
       )}
 
       {/* ================= MODAL FORM PENGAMBILAN BARANG ================= */}
-      {pengambilanPengajuan && (
-        <FormPengambilanModal
-          isOpen={!!pengambilanPengajuan}
-          onClose={() => setPengambilanPengajuan(null)}
-          pengajuan={pengambilanPengajuan}
-          onSuccess={() => {
-            loadRiwayat();
-            setPengambilanPengajuan(null);
-          }}
-        />
-      )}
-    </div>
-    </ErrorBoundary>
-  );
-}
+       {pengambilanPengajuan && (
+         <FormPengambilanModal
+           isOpen={!!pengambilanPengajuan}
+           onClose={() => setPengambilanPengajuan(null)}
+           pengajuan={pengambilanPengajuan}
+           onSuccess={() => {
+             loadRiwayat();
+             setPengambilanPengajuan(null);
+           }}
+         />
+       )}
+
+       {/* ================= MODAL FORM DISTRIBUSI INTERNAL ================= */}
+       {distribusiModalOpen && (
+         <FormDistribusiInternalModal
+           isOpen={distribusiModalOpen}
+           onClose={() => setDistribusiModalOpen(false)}
+           onSuccess={() => { loadRiwayat(); }}
+         />
+       )}
+     </div>
+     </ErrorBoundary>
+   );
+ }

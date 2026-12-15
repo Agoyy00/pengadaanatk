@@ -16,7 +16,6 @@ import "../../css/layout.css";
 
 
 const API_BASE = import.meta.env.VITE_API_BASE;
-const token = localStorage.getItem("token");
 
 import SidebarLogo from "../../components/SidebarLogo";
 import useSupportUnread from "../../hooks/useSupportUnread";
@@ -24,6 +23,7 @@ import useSupportUnread from "../../hooks/useSupportUnread";
 export default function GrafikUsulanBarangPage() {
   const navigate = useNavigate();
   const location = useLocation();
+  const token = localStorage.getItem("token");
   const { supportUnreadCount } = useSupportUnread("admin");
 
   // =========================
@@ -54,6 +54,8 @@ export default function GrafikUsulanBarangPage() {
   const sidebarMenus = [
     { label: "Dashboard Admin", to: "/dashboardadmin", active: false },
     { label: "Verifikasi Pengajuan", to: "/verifikasi", active: false },
+    { label: "Klaim Barang User", to: "/klaim-barang", active: false },
+    { label: "Monitoring Stok Real", to: "/monitoring-stok-real", active: false },
     { label: "Kelola Barang ATK", to: "/kelola-barang", active: false },
     { label: "Grafik Usulan Barang", to: "/grafik-usulan-barang", active: true },
     { label: "Stock Opname Barang", to: "/stock-opname", active: false },
@@ -70,7 +72,7 @@ export default function GrafikUsulanBarangPage() {
   };
 
   
-  const [isSidebarOpen, setIsSidebarOpen] = useState(window.innerWidth > 768);
+  const [isSidebarOpen, setIsSidebarOpen] = useState(window.innerWidth > 1024);
 
   return (
     <div className="layout">
@@ -83,7 +85,7 @@ export default function GrafikUsulanBarangPage() {
         />
       )}
       <aside className={`sidebar ${isSidebarOpen ? "open" : ""}`}>
-        <SidebarLogo />
+        <SidebarLogo onClose={() => setIsSidebarOpen(false)} />
 
         <nav className="sidebar-menu">
           {sidebarMenus.map((m) => {

@@ -135,7 +135,41 @@
 
 @media (max-width: 1080px) {
     .sa-metrics-grid {
-        grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+        gap: 12px;
+    }
+}
+
+@media (max-width: 768px) {
+    .sa-metrics-grid {
+        grid-template-columns: repeat(2, 1fr);
+        gap: 10px;
+    }
+    .sa-metric-card {
+        padding: 14px 12px;
+        border-radius: 12px;
+    }
+    .sa-welcome-card {
+        padding: 18px 16px;
+        border-radius: 16px;
+    }
+    .sa-welcome-info h2 {
+        font-size: 18px;
+    }
+    .sa-periode-badges {
+        flex-direction: column;
+        width: 100%;
+        gap: 8px;
+    }
+    .sa-periode-pill {
+        width: 100%;
+        box-sizing: border-box;
+    }
+}
+
+@media (max-width: 480px) {
+    .sa-metrics-grid {
+        grid-template-columns: 1fr;
     }
 }
 

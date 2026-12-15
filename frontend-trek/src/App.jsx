@@ -19,6 +19,7 @@ import DashboardAdmin from "./pages/Admin/DashboardAdmin";
 import Verifikasi from "./pages/Admin/Verifikasi";
 import KelolaBarangATK from "./pages/Admin/KelolaBarangATK";
 import GrafikUsulanBarang from "./pages/Admin/GrafikUsulanBarang";
+import KlaimBarang from "./pages/Admin/KlaimBarang";
 
 import Periode from "./pages/Superadmin/Periode";
 import DashboardSuperAdmin from "./pages/Superadmin/DashboardSuperAdmin";
@@ -30,6 +31,9 @@ import MonitoringAdmin from "./pages/Superadmin/MonitoringAdmin";
 import MonitoringUser from "./pages/Superadmin/MonitoringUser";
 import MonitoringAdminUser from "./pages/Superadmin/MonitoringAdminUser";
 import GrafikBarangSuperAdmin from "./pages/Superadmin/GrafikBarangSuperAdmin";
+import DataBarangSuperAdmin from "./pages/Superadmin/DataBarangSuperAdmin";
+import MonitoringDataAtkUser from "./pages/Superadmin/MonitoringDataAtkUser";
+import DataAtkUser from "./pages/User/DataAtkUser";
 import StockOpname from "./pages/StockOpname";
 import TemplateDokumen from "./pages/TemplateDokumen";
 import Support from "./pages/Support/Support";
@@ -38,11 +42,11 @@ import SupportRouter from "./pages/Support/SupportRouter";
 import OpenTicket from "./pages/Support/OpenTicket";
 import TicketDetail from "./pages/Support/TicketDetail";
 import UserSupport from "./pages/User/UserSupport";
-
-
-// SUPER ADMIN - FITUR BARU
-
-
+import MasterData from "./pages/Superadmin/MasterData";
+import MonitoringStokReal from "./pages/MonitoringStokReal";
+import Swal from "sweetalert2";
+import { initSession, getAuthToken, getCurrentUser, clearAuthStorage } from "./utils/auth";
+import useInactivityTimer from "./hooks/useInactivityTimer";
 
 const API_BASE = import.meta.env.VITE_API_BASE || "http://localhost:8000/api";
 
@@ -53,16 +57,61 @@ const normalizeRole = (role) =>
     .replace(/[\s_]+/g, "");
 
 function RequireAuth({ children, allowRoles = [] }) {
-  const storedUser = localStorage.getItem("user");
-  const user = storedUser ? JSON.parse(storedUser) : null;
+  // Cek higienitas sesi (misal tab/browser baru dibuka kembali tanpa 'Ingat Saya')
+  initSession();
 
-  if (!user) return <Navigate to="/" replace />;
+  const token = getAuthToken();
+  const storedUser = getCurrentUser();
+  const [user, setUser] = useState(storedUser);
+
+  useEffect(() => {
+    if (!token) return;
+
+    // Verifikasi validitas token dan sinkronisasi role aktual dari backend
+    fetch(`${API_BASE}/me`, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: "application/json",
+      },
+    })
+      .then((res) => {
+        if (!res.ok) {
+          clearAuthStorage();
+          window.location.href = "/";
+          return null;
+        }
+        return res.json();
+      })
+      .then((data) => {
+        if (data?.user) {
+          const isSuper = data.user.role === "superadmin" || data.user.role_id === 1 || String(data.user.email || "").startsWith("superadmin");
+          const activeSimulated = isSuper ? (localStorage.getItem("simulated_role") || null) : null;
+          const mergedUser = {
+            ...data.user,
+            baseRole: isSuper ? "superadmin" : (data.user.role || "user"),
+            role: (activeSimulated && isSuper) ? activeSimulated : data.user.role,
+            simulatedRole: isSuper ? activeSimulated : null,
+          };
+          setUser(mergedUser);
+          localStorage.setItem("user", JSON.stringify(mergedUser));
+          if (sessionStorage.getItem("session_active") === "true") {
+            sessionStorage.setItem("user", JSON.stringify(mergedUser));
+          }
+        }
+      })
+      .catch((err) => {
+        console.warn("Gagal validasi sesi dengan server:", err);
+      });
+  }, [token]);
+
+  if (!token || !user) return <Navigate to="/" replace />;
 
   const role = normalizeRole(user.role);
+  const baseRole = normalizeRole(user.baseRole || (user.role_id === 1 ? "superadmin" : user.role));
   const allow = allowRoles.map(normalizeRole);
 
   // ✅ Superadmin selalu diizinkan mengakses semua halaman & fitur di seluruh aplikasi!
-  if (role === "superadmin") return children;
+  if (baseRole === "superadmin" || role === "superadmin") return children;
 
   if (allow.length > 0 && !allow.includes(role)) {
     if (role === "admin") return <Navigate to="/dashboardadmin" replace />;
@@ -73,6 +122,8 @@ function RequireAuth({ children, allowRoles = [] }) {
 }
 
 function App() {
+  useInactivityTimer();
+
   const [showLogin, setShowLogin] = useState(false);
 
   // 👉 Informasi periode untuk login (tidak auto-hide)
@@ -81,6 +132,22 @@ function App() {
 
   // 👉 Multi Toast List (menumpuk ke atas di pojok kanan bawah)
   const [toastsList, setToastsList] = useState([]);
+
+  useEffect(() => {
+    initSession();
+
+    // Notifikasi jika user baru saja dikeluarkan karena tidak aktif 3 jam
+    const reason = sessionStorage.getItem("logout_reason");
+    if (reason === "inactivity") {
+      sessionStorage.removeItem("logout_reason");
+      Swal.fire({
+        icon: "warning",
+        title: "Sesi Berakhir",
+        text: "Anda telah otomatis dikeluarkan dari sistem karena tidak ada aktivitas selama 3 jam.",
+        confirmButtonColor: "#005826",
+      });
+    }
+  }, []);
 
   // ===================================================
   // 🔹 Ambil informasi periode dari backend (Pengajuan & Stock Opname)
@@ -360,6 +427,14 @@ function App() {
             </RequireAuth>
           }
         />
+        <Route
+          path="/data-atk"
+          element={
+            <RequireAuth allowRoles={["user"]}>
+              <DataAtkUser />
+            </RequireAuth>
+          }
+        />
 
         {/* =========================
             ADMIN ROUTES
@@ -377,6 +452,14 @@ function App() {
           element={
             <RequireAuth allowRoles={["admin", "superadmin"]}>
               <Verifikasi />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/klaim-barang"
+          element={
+            <RequireAuth allowRoles={["admin", "superadmin"]}>
+              <KlaimBarang />
             </RequireAuth>
           }
         />
@@ -442,6 +525,22 @@ function App() {
           }
         />
         <Route
+          path="/superadmin/data-atk-user"
+          element={
+            <RequireAuth allowRoles={["superadmin"]}>
+              <MonitoringDataAtkUser />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/superadmin/data-barang"
+          element={
+            <RequireAuth allowRoles={["superadmin"]}>
+              <DataBarangSuperAdmin />
+            </RequireAuth>
+          }
+        />
+        <Route
           path="/superadmin/grafik-barang"
           element={
             <RequireAuth allowRoles={["superadmin"]}>
@@ -485,9 +584,33 @@ function App() {
           }
         />
 
-        <Route path="/verifikasi/:id" element={<DetailVerifikasi />} />
+        <Route
+          path="/superadmin/master-data"
+          element={
+            <RequireAuth allowRoles={["superadmin"]}>
+              <MasterData />
+            </RequireAuth>
+          }
+        />
 
-        {/* ✅ ROUTES BARU: Stock Opname & Template Dokumen */}
+        <Route
+          path="/verifikasi/:id"
+          element={
+            <RequireAuth allowRoles={["admin", "superadmin"]}>
+              <DetailVerifikasi />
+            </RequireAuth>
+          }
+        />
+
+        {/* ✅ ROUTES BARU: Stock Opname, Monitoring Stok Real & Template Dokumen */}
+        <Route
+          path="/monitoring-stok-real"
+          element={
+            <RequireAuth allowRoles={["admin", "superadmin"]}>
+              <MonitoringStokReal />
+            </RequireAuth>
+          }
+        />
         <Route
           path="/stock-opname"
           element={

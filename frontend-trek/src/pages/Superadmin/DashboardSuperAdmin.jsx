@@ -13,11 +13,13 @@ import {
   FaHistory,
   FaBell
 } from "react-icons/fa";
+
 import "../../css/layout.css";
 import "../../css/DashboardSuperadmin.css";
 import RoleSwitcher from "../../components/RoleSwitcher";
 import SidebarLogo from "../../components/SidebarLogo";
 import useSupportUnread from "../../hooks/useSupportUnread";
+import useRealtimeNotifications from "../../hooks/useRealtimeNotifications";
 import api from "../../api";
 
 export default function DashboardSuperAdmin() {
@@ -53,6 +55,13 @@ export default function DashboardSuperAdmin() {
   const [loadingSummary, setLoadingSummary] = useState(true);
   const [notifications, setNotifications] = useState([]);
   const [loadingNotif, setLoadingNotif] = useState(false);
+  const { notifications: sseNotifs } = useRealtimeNotifications("superadmin");
+
+  useEffect(() => {
+    if (sseNotifs && sseNotifs.length > 0) {
+      setNotifications(sseNotifs);
+    }
+  }, [sseNotifs]);
 
   // =========================
   // FETCH DASHBOARD SUMMARY
@@ -110,9 +119,13 @@ export default function DashboardSuperAdmin() {
     return [
       { label: "Dashboard Super Admin", to: "/dashboardsuperadmin", active: true },
       { label: "Monitoring Admin & User", to: "/superadmin/monitoring" },
-      { label: "Grafik Barang", to: "/superadmin/grafik-barang" },
+      { label: "Data ATK User", to: "/superadmin/data-atk-user" },
+      { label: "Master Data", to: "/superadmin/master-data" },
+      { label: "Data Barang", to: "/superadmin/data-barang" },
       { label: "Grafik Belanja", to: "/superadmin/grafik-belanja" },
       { label: "Approval Pengajuan", to: "/approval" },
+      { label: "Klaim Barang User", to: "/klaim-barang" },
+      { label: "Monitoring Stok Real", to: "/monitoring-stok-real" },
       { label: "Tambah & Kelola User", to: "/tambahuser" },
       { label: "Atur Periode", to: "/periode" },
       { label: "Daftar Barang ATK", to: "/superadmin/daftar-barang" },
@@ -121,7 +134,7 @@ export default function DashboardSuperAdmin() {
     ];
   }, []);
 
-  const [isSidebarOpen, setIsSidebarOpen] = useState(window.innerWidth > 768);
+  const [isSidebarOpen, setIsSidebarOpen] = useState(window.innerWidth > 1024);
 
   return (
     <div className="layout">
@@ -135,7 +148,7 @@ export default function DashboardSuperAdmin() {
         />
       )}
       <aside className={`sidebar ${isSidebarOpen ? "open" : ""}`}>
-        <SidebarLogo />
+        <SidebarLogo onClose={() => setIsSidebarOpen(false)} />
 
         <nav className="sidebar-menu">
           {sidebarMenus.map((m) => {
@@ -147,6 +160,7 @@ export default function DashboardSuperAdmin() {
                 className={`menu-item ${isActive ? "active" : ""}`}
                 style={{ cursor: isActive ? "default" : "pointer" }}
                 onClick={() => {
+                  if (window.innerWidth <= 1024) setIsSidebarOpen(false);
                   if (!isActive) navigate(m.to);
                 }}
               >
@@ -233,7 +247,8 @@ export default function DashboardSuperAdmin() {
                 }}
                 title="Muat ulang data statistik"
               >
-                <FaSyncAlt className={loadingSummary ? "fa-spin" : ""} /> Refresh Data
+                <FaSyncAlt className={loadingSummary ? "fa-spin" : ""} />
+                {loadingSummary ? "Memuat..." : "Refresh Data"}
               </button>
             </div>
 

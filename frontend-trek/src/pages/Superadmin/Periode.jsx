@@ -3,14 +3,16 @@ import React, { useEffect, useState, useMemo } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import "../../css/layout.css";
 import RoleSwitcher from "../../components/RoleSwitcher";
+import Swal from "sweetalert2";
+import api from "../../api";
 
 const API_BASE = import.meta.env.VITE_API_BASE;
-const token = localStorage.getItem("token");
 
 import SidebarLogo from "../../components/SidebarLogo";
 import useSupportUnread from "../../hooks/useSupportUnread";
 
 export default function Periode() {
+  const token = localStorage.getItem("token");
   const navigate = useNavigate();
   const location = useLocation();
   const { supportUnreadCount } = useSupportUnread("superadmin");
@@ -34,6 +36,16 @@ export default function Periode() {
   const [soSelesai, setSoSelesai] = useState("");
   const [soMessage, setSoMessage] = useState("");
   const [soErrorMsg, setSoErrorMsg] = useState("");
+
+  // State Edit & Perpanjang Periode Modal
+  const [editModalOpen, setEditModalOpen] = useState(false);
+  const [editingPeriode, setEditingPeriode] = useState(null);
+  const [editTahunAkademik, setEditTahunAkademik] = useState("");
+  const [editJenisPeriode, setEditJenisPeriode] = useState("Periode Pengajuan");
+  const [editMulai, setEditMulai] = useState("");
+  const [editSelesai, setEditSelesai] = useState("");
+  const [editErrorMsg, setEditErrorMsg] = useState("");
+  const [editSubmitting, setEditSubmitting] = useState(false);
 
   const storedUser = localStorage.getItem("user");
   const currentUser = storedUser ? JSON.parse(storedUser) : null;
@@ -72,11 +84,10 @@ export default function Periode() {
   // Load periode aktif dan daftar semua periode
   const loadData = async () => {
     setLoading(true);
-    const freshToken = localStorage.getItem("token");
     try {
       // 1. Ambil periode aktif
-      const resActive = await fetch(`${API_BASE}/periode/active`);
-      const dataActive = await resActive.json();
+      const resActive = await api.get('/periode/active');
+      const dataActive = resActive.data;
 
       if (dataActive.periode) {
         const p = dataActive.periode;
@@ -87,18 +98,8 @@ export default function Periode() {
       }
 
       // 2. Ambil daftar semua periode untuk Super Admin
-      const resAll = await fetch(`${API_BASE}/periode`, {
-        headers: { Authorization: `Bearer ${freshToken}` },
-      });
-
-      if (resAll.status === 401) {
-        alert("Sesi login Anda telah berakhir. Silakan login kembali.");
-        localStorage.removeItem("token");
-        navigate("/");
-        return;
-      }
-
-      const dataAll = await resAll.json();
+      const resAll = await api.get('/periode');
+      const dataAll = resAll.data;
       if (Array.isArray(dataAll.data)) {
         setPeriodes(dataAll.data);
       } else if (Array.isArray(dataAll)) {
@@ -134,57 +135,28 @@ export default function Periode() {
     };
 
     try {
-      const res = await fetch(`${API_BASE}/periode`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Accept": "application/json",
-          Authorization: `Bearer ${freshToken}`,
-        },
-        body: JSON.stringify(payload),
-      });
+      const res = await api.post('/periode', payload);
+      const data = res.data;
 
-      if (res.status === 401) {
-        alert("Sesi login Anda telah berakhir. Silakan login kembali.");
-        localStorage.removeItem("token");
-        navigate("/");
+      if (!data.success) {
+        console.error("Gagal simpan periode:", data);
+        setErrorMsg(data.message || "Terjadi kesalahan saat menyimpan periode.");
         return;
       }
 
-      const contentType = res.headers.get("content-type");
-      if (contentType && contentType.indexOf("application/json") !== -1) {
-        const data = await res.json();
-
-        if (!res.ok) {
-          console.error("Gagal simpan periode HTTP Error:", data);
-          if (data.errors) {
-             const firstError = Object.values(data.errors)[0][0];
-             setErrorMsg(firstError);
-          } else {
-             setErrorMsg(data.message || "Terjadi kesalahan saat menyimpan periode.");
-          }
-          return;
-        }
-        
-        if (!data.success) {
-          console.error("Gagal simpan periode:", data);
-          setErrorMsg(data.message || "Terjadi kesalahan saat menyimpan periode.");
-          return;
-        }
-
-        setActivePeriodeId(data.periode.id);
-        setMessage(
-          `Periode ${data.periode.tahun_akademik} berhasil disimpan.`
-        );
-        loadData();
-      } else {
-        const textData = await res.text();
-        console.error("Gagal simpan periode (Bukan JSON):", textData);
-        setErrorMsg("Terjadi kesalahan pada server.");
-      }
+      setActivePeriodeId(data.periode.id);
+      setMessage(
+        `Periode ${data.periode.tahun_akademik} berhasil disimpan.`
+      );
+      loadData();
     } catch (err) {
-      console.error("Error jaringan:", err);
-      setErrorMsg("Terjadi kesalahan jaringan atau koneksi terputus.");
+      console.error("Error simpan periode:", err);
+      if (err.response?.data?.errors) {
+        const firstError = Object.values(err.response.data.errors)[0][0];
+        setErrorMsg(firstError);
+      } else {
+        setErrorMsg(err.response?.data?.message || "Terjadi kesalahan saat menyimpan periode.");
+      }
     }
   }
 
@@ -192,7 +164,6 @@ export default function Periode() {
     e.preventDefault();
     setSoMessage("");
     setSoErrorMsg("");
-    const freshToken = localStorage.getItem("token");
 
     if (!soMulai || !soSelesai) {
       setSoErrorMsg("Mulai pencatatan dan batas akhir pencatatan wajib diisi.");
@@ -207,25 +178,10 @@ export default function Periode() {
     };
 
     try {
-      const res = await fetch(`${API_BASE}/periode`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Accept": "application/json",
-          Authorization: `Bearer ${freshToken}`,
-        },
-        body: JSON.stringify(payload),
-      });
+      const res = await api.post('/periode', payload);
+      const data = res.data;
 
-      if (res.status === 401) {
-        alert("Sesi login Anda telah berakhir. Silakan login kembali.");
-        localStorage.removeItem("token");
-        navigate("/");
-        return;
-      }
-
-      const data = await res.json();
-      if (!res.ok || !data.success) {
+      if (!data.success) {
         setSoErrorMsg(data.message || "Terjadi kesalahan saat menyimpan periode Stock Opname.");
         return;
       }
@@ -234,40 +190,150 @@ export default function Periode() {
       loadData();
     } catch (err) {
       console.error("Error simpan Stock Opname:", err);
-      setSoErrorMsg("Terjadi kesalahan jaringan.");
+      if (err.response?.data?.errors) {
+        const firstError = Object.values(err.response.data.errors)[0][0];
+        setSoErrorMsg(firstError);
+      } else {
+        setSoErrorMsg(err.response?.data?.message || "Terjadi kesalahan saat menyimpan periode Stock Opname.");
+      }
     }
   }
 
+  // Helper untuk format string tanggal ke format datetime-local (YYYY-MM-DDTHH:mm)
+  function formatForDateTimeLocal(dateStr) {
+    if (!dateStr) return "";
+    const d = new Date(dateStr);
+    if (isNaN(d.getTime())) {
+      return String(dateStr).slice(0, 16);
+    }
+    const pad = (n) => String(n).padStart(2, "0");
+    const year = d.getFullYear();
+    const month = pad(d.getMonth() + 1);
+    const day = pad(d.getDate());
+    const hours = pad(d.getHours());
+    const minutes = pad(d.getMinutes());
+    return `${year}-${month}-${day}T${hours}:${minutes}`;
+  }
+
+  // Buka Modal Edit dengan data terisi (pre-filled)
+  const handleOpenEditModal = (p) => {
+    setEditingPeriode(p);
+    setEditTahunAkademik(p.tahun_akademik || "");
+    setEditJenisPeriode(p.jenis_periode || "Periode Pengajuan");
+    setEditMulai(formatForDateTimeLocal(p.mulai));
+    setEditSelesai(formatForDateTimeLocal(p.selesai));
+    setEditErrorMsg("");
+    setEditModalOpen(true);
+  };
+
+  const handleCloseEditModal = () => {
+    if (editSubmitting) return;
+    setEditModalOpen(false);
+    setEditingPeriode(null);
+    setEditErrorMsg("");
+  };
+
+  // Simpan perubahan / perpanjangan periode (query UPDATE ke DB berdasarkan ID)
+  const handleSaveEditPeriode = async (e) => {
+    e.preventDefault();
+    setEditErrorMsg("");
+
+    if (!editTahunAkademik.trim()) {
+      setEditErrorMsg("Nama / Tahun Akademik periode wajib diisi.");
+      return;
+    }
+    if (!editMulai) {
+      setEditErrorMsg("Tanggal mulai periode wajib diisi.");
+      return;
+    }
+    if (!editSelesai) {
+      setEditErrorMsg("Tanggal berakhir / deadline wajib diisi.");
+      return;
+    }
+
+    const dMulai = new Date(editMulai);
+    const dSelesai = new Date(editSelesai);
+    if (dSelesai < dMulai) {
+      setEditErrorMsg("Tanggal Akhir tidak boleh lebih awal dari Tanggal Mulai.");
+      return;
+    }
+
+    setEditSubmitting(true);
+
+    try {
+      const payload = {
+        tahun_akademik: editTahunAkademik.trim(),
+        jenis_periode: editJenisPeriode,
+        mulai: editMulai,
+        selesai: editSelesai,
+      };
+
+      const res = await api.put(`/periode/${editingPeriode.id}`, payload);
+      const data = res.data;
+
+      if (!data.success) {
+        setEditErrorMsg(data.message || "Gagal memperbarui periode.");
+        return;
+      }
+
+      Swal.fire({
+        icon: "success",
+        title: "Berhasil Diperbarui",
+        text: data.message || "Periode berhasil diperbarui.",
+        timer: 2200,
+        showConfirmButton: false,
+      });
+
+      handleCloseEditModal();
+      loadData();
+    } catch (err) {
+      console.error("Gagal update periode:", err);
+      if (err.response?.data?.errors) {
+        const firstError = Object.values(err.response.data.errors)[0][0];
+        setEditErrorMsg(firstError);
+      } else {
+        setEditErrorMsg(err.response?.data?.message || "Terjadi kesalahan jaringan atau koneksi terputus.");
+      }
+    } finally {
+      setEditSubmitting(false);
+    }
+  };
+
   async function handleHapusPeriode(id) {
-    const yakin = window.confirm("Yakin ingin menghapus periode ini?");
-    if (!yakin) return;
+    const result = await Swal.fire({
+      title: "Hapus Periode?",
+      text: "Periode ini akan dihapus dari sistem. Lanjutkan?",
+      icon: "warning",
+      showCancelButton: true,
+      confirmButtonColor: "#ef4444",
+      cancelButtonColor: "#6b7280",
+      confirmButtonText: "Ya, Hapus",
+      cancelButtonText: "Batal",
+    });
+
+    if (!result.isConfirmed) return;
 
     setMessage("");
     setErrorMsg("");
-    const freshToken = localStorage.getItem("token");
 
     try {
-      const res = await fetch(`${API_BASE}/periode/${id}`, {
-        headers: { Authorization: `Bearer ${freshToken}` },
-        method: "DELETE",
+      const res = await api.delete(`/periode/${id}`);
+      const data = res.data;
+
+      if (!data.success) {
+        console.error("Gagal hapus periode:", data);
+        Swal.fire("Error", data.message || "Terjadi kesalahan saat menghapus periode.", "error");
+        return;
+      }
+
+      Swal.fire({
+        icon: "success",
+        title: "Terhapus",
+        text: "Periode berhasil dihapus.",
+        timer: 1800,
+        showConfirmButton: false,
       });
 
-      if (res.status === 401) {
-        alert("Sesi login Anda telah berakhir. Silakan login kembali.");
-        localStorage.removeItem("token");
-        navigate("/");
-        return;
-      }
-
-      const data = await res.json();
-
-      if (!res.ok || !data.success) {
-        console.error("Gagal hapus periode:", data);
-        setErrorMsg(data.message || "Terjadi kesalahan saat menghapus periode.");
-        return;
-      }
-
-      setMessage("Periode berhasil dihapus");
       if (id === activePeriodeId) {
         setActivePeriodeId(null);
         setMulai("");
@@ -275,24 +341,28 @@ export default function Periode() {
       }
       loadData();
     } catch (err) {
-      console.error("Error jaringan:", err);
-      setErrorMsg("Terjadi kesalahan jaringan.");
+      console.error("Error hapus periode:", err);
+      Swal.fire("Error", err.response?.data?.message || "Terjadi kesalahan jaringan saat menghapus periode.", "error");
     }
   }
 
   const sidebarMenus = useMemo(() => {
-    return [
-      { label: "Dashboard Super Admin", to: "/dashboardsuperadmin" },
-      { label: "Monitoring Admin & User", to: "/superadmin/monitoring" },
-      { label: "Grafik Barang", to: "/superadmin/grafik-barang" },
-      { label: "Grafik Belanja", to: "/superadmin/grafik-belanja" },
-      { label: "Approval Pengajuan", to: "/approval" },
-      { label: "Tambah & Kelola User", to: "/tambahuser" },
-      { label: "Atur Periode", to: "/periode", active: true},
-      { label: "Daftar Barang ATK", to: "/superadmin/daftar-barang" },
-      { label: "Stock Opname Barang", to: "/stock-opname" },
-      { label: "Support", to: "/support" },
-    ];
+     return [
+        { label: "Dashboard Super Admin", to: "/dashboardsuperadmin"},
+        { label: "Monitoring Admin & User", to: "/superadmin/monitoring" },
+        { label: "Data ATK User", to: "/superadmin/data-atk-user" },
+        { label: "Master Data", to: "/superadmin/master-data" },
+        { label: "Data Barang", to: "/superadmin/data-barang" },
+        { label: "Grafik Belanja", to: "/superadmin/grafik-belanja" },
+        { label: "Approval Pengajuan", to: "/approval" },
+        { label: "Klaim Barang User", to: "/klaim-barang" },
+        { label: "Monitoring Stok Real", to: "/monitoring-stok-real" },
+        { label: "Tambah & Kelola User", to: "/tambahuser" },
+        { label: "Atur Periode", to: "/periode", active: true  },
+        { label: "Daftar Barang ATK", to: "/superadmin/daftar-barang" },
+        { label: "Stock Opname Barang", to: "/stock-opname" },
+        { label: "Support", to: "/support" },
+      ];
   }, []);
 
   const getStatusBadge = (p) => {
@@ -348,7 +418,7 @@ export default function Periode() {
     }
   };
 
-  const [isSidebarOpen, setIsSidebarOpen] = useState(window.innerWidth > 768);
+  const [isSidebarOpen, setIsSidebarOpen] = useState(window.innerWidth > 1024);
 
   return (
     <div className="layout">
@@ -361,7 +431,7 @@ export default function Periode() {
         />
       )}
       <aside className={`sidebar ${isSidebarOpen ? "open" : ""}`}>
-        <SidebarLogo />
+        <SidebarLogo onClose={() => setIsSidebarOpen(false)} />
 
         <nav className="sidebar-menu">
           {sidebarMenus.map((m) => {
@@ -685,22 +755,81 @@ export default function Periode() {
                           <td style={{ padding: "14px 16px", fontSize: 14 }}>{dateMulai}</td>
                           <td style={{ padding: "14px 16px", fontSize: 14 }}>{dateSelesai}</td>
                           <td style={{ padding: "14px 16px" }}>{getStatusBadge(p)}</td>
-                          <td style={{ padding: "14px 16px", textAlign: "right" }}>
-                            <button
-                              onClick={() => handleHapusPeriode(p.id)}
-                              style={{
-                                padding: "6px 12px",
-                                fontSize: "12px",
-                                borderRadius: "8px",
-                                border: "none",
-                                backgroundColor: "#ef4444",
-                                color: "white",
-                                fontWeight: 600,
-                                cursor: "pointer",
-                              }}
-                            >
-                              Hapus
-                            </button>
+                          <td style={{ padding: "14px 16px", textAlign: "right", whiteSpace: "nowrap" }}>
+                            <div style={{ display: "inline-flex", gap: "8px", alignItems: "center", justifyContent: "flex-end" }}>
+                              <button
+                                type="button"
+                                onClick={() => handleOpenEditModal(p)}
+                                style={{
+                                  padding: "6px 14px",
+                                  fontSize: "12px",
+                                  borderRadius: "8px",
+                                  border: "1px solid #005826",
+                                  backgroundColor: "#005826",
+                                  color: "#ffffff",
+                                  fontWeight: 600,
+                                  cursor: "pointer",
+                                  display: "inline-flex",
+                                  alignItems: "center",
+                                  gap: "5px",
+                                  transition: "all 0.15s ease-in-out",
+                                  boxShadow: "0 1px 2px rgba(0, 88, 38, 0.15)",
+                                }}
+                                onMouseEnter={(e) => {
+                                  e.currentTarget.style.backgroundColor = "#00441d";
+                                  e.currentTarget.style.borderColor = "#00441d";
+                                  e.currentTarget.style.boxShadow = "0 3px 8px rgba(0, 68, 29, 0.35)";
+                                }}
+                                onMouseLeave={(e) => {
+                                  e.currentTarget.style.backgroundColor = "#005826";
+                                  e.currentTarget.style.borderColor = "#005826";
+                                  e.currentTarget.style.boxShadow = "0 1px 2px rgba(0, 88, 38, 0.15)";
+                                }}
+                                title="Edit atau Perpanjang Periode"
+                              >
+                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                                  <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
+                                  <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
+                                </svg>
+                                Edit
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleHapusPeriode(p.id)}
+                                style={{
+                                  padding: "6px 14px",
+                                  fontSize: "12px",
+                                  borderRadius: "8px",
+                                  border: "1px solid #dc2626",
+                                  backgroundColor: "#dc2626",
+                                  color: "#ffffff",
+                                  fontWeight: 600,
+                                  cursor: "pointer",
+                                  display: "inline-flex",
+                                  alignItems: "center",
+                                  gap: "5px",
+                                  transition: "all 0.15s ease-in-out",
+                                  boxShadow: "0 1px 2px rgba(220, 38, 38, 0.2)",
+                                }}
+                                onMouseEnter={(e) => {
+                                  e.currentTarget.style.backgroundColor = "#b91c1c";
+                                  e.currentTarget.style.borderColor = "#b91c1c";
+                                  e.currentTarget.style.boxShadow = "0 3px 8px rgba(185, 28, 28, 0.35)";
+                                }}
+                                onMouseLeave={(e) => {
+                                  e.currentTarget.style.backgroundColor = "#dc2626";
+                                  e.currentTarget.style.borderColor = "#dc2626";
+                                  e.currentTarget.style.boxShadow = "0 1px 2px rgba(220, 38, 38, 0.2)";
+                                }}
+                                title="Hapus Periode"
+                              >
+                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                                  <polyline points="3 6 5 6 21 6" />
+                                  <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+                                </svg>
+                                Hapus
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       );
@@ -712,6 +841,248 @@ export default function Periode() {
           </div>
         </section>
       </main>
+
+      {/* MODAL EDIT & PERPANJANG PERIODE */}
+      {editModalOpen && editingPeriode && (
+        <div
+          style={{
+            position: "fixed",
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            backgroundColor: "rgba(15, 23, 42, 0.65)",
+            backdropFilter: "blur(4px)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            zIndex: 9999,
+            padding: "20px",
+          }}
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !editSubmitting) {
+              handleCloseEditModal();
+            }
+          }}
+        >
+          <div
+            style={{
+              background: "#ffffff",
+              borderRadius: "16px",
+              width: "100%",
+              maxWidth: "520px",
+              maxHeight: "90vh",
+              overflowY: "auto",
+              boxShadow: "0 25px 50px -12px rgba(0, 0, 0, 0.25)",
+              display: "flex",
+              flexDirection: "column",
+            }}
+          >
+            {/* Modal Header */}
+            <div
+              style={{
+                padding: "20px 24px",
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                background: "linear-gradient(135deg, #005826 0%, #00441d 100%)",
+                color: "#ffffff",
+                borderTopLeftRadius: "16px",
+                borderTopRightRadius: "16px",
+                borderBottom: "3px solid #d4af37",
+              }}
+            >
+              <div>
+                <h3 style={{ margin: 0, fontSize: "18px", fontWeight: 700 }}>
+                  Edit & Perpanjang Periode
+                </h3>
+                <p style={{ margin: "4px 0 0 0", fontSize: "13px", color: "#e2e8f0" }}>
+                  Sesuaikan nama periode atau ubah tanggal akhir untuk memperpanjang
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleCloseEditModal}
+                disabled={editSubmitting}
+                style={{
+                  background: "rgba(255, 255, 255, 0.15)",
+                  border: "none",
+                  borderRadius: "8px",
+                  color: "#ffffff",
+                  cursor: "pointer",
+                  padding: "6px 10px",
+                  fontSize: "14px",
+                  fontWeight: "bold",
+                }}
+              >
+                ✕
+              </button>
+            </div>
+
+            {/* Modal Body */}
+            <form onSubmit={handleSaveEditPeriode}>
+              <div style={{ padding: "24px", display: "flex", flexDirection: "column", gap: "18px" }}>
+                {/* Info Callout */}
+                <div
+                  style={{
+                    backgroundColor: "#f0fdf4",
+                    border: "1px solid #bbf7d0",
+                    borderLeft: "4px solid #16a34a",
+                    borderRadius: "8px",
+                    padding: "12px 14px",
+                    fontSize: "13px",
+                    color: "#166534",
+                    display: "flex",
+                    alignItems: "flex-start",
+                    gap: "10px",
+                  }}
+                >
+                  <span style={{ fontSize: "16px", lineHeight: "1" }}>💡</span>
+                  <div>
+                    <strong>Perpanjang Periode:</strong> Anda dapat memundurkan <b>Tanggal Berakhir</b> agar proses pengajuan atau stock opname tetap dapat dilakukan user.
+                  </div>
+                </div>
+
+                {/* Field: Tahun Akademik / Nama Periode */}
+                <div>
+                  <label style={{ display: "block", fontSize: "13px", fontWeight: 600, color: "#374151", marginBottom: "6px" }}>
+                    Nama Periode / Tahun Akademik <span style={{ color: "#dc2626" }}>*</span>
+                  </label>
+                  <input
+                    type="text"
+                    className="input-text"
+                    value={editTahunAkademik}
+                    onChange={(e) => setEditTahunAkademik(e.target.value)}
+                    placeholder="Contoh: 2024/2025"
+                    required
+                    style={{ width: "100%" }}
+                  />
+                  <small style={{ color: "#6b7280", fontSize: "11px", marginTop: "3px", display: "block" }}>
+                    Dapat disesuaikan jika terdapat kesalahan penulisan nama periode.
+                  </small>
+                </div>
+
+                {/* Field: Jenis Periode */}
+                <div>
+                  <label style={{ display: "block", fontSize: "13px", fontWeight: 600, color: "#374151", marginBottom: "6px" }}>
+                    Jenis Periode
+                  </label>
+                  <select
+                    className="input-text"
+                    value={editJenisPeriode}
+                    onChange={(e) => setEditJenisPeriode(e.target.value)}
+                    style={{ width: "100%" }}
+                  >
+                    <option value="Periode Pengajuan">Periode Pengajuan</option>
+                    <option value="Stock Opname - Periode 1">Stock Opname - Periode 1</option>
+                    <option value="Stock Opname - Periode 2">Stock Opname - Periode 2</option>
+                    <option value="Stock Opname - Periode 3">Stock Opname - Periode 3</option>
+                  </select>
+                </div>
+
+                {/* Field: Tanggal Mulai */}
+                <div>
+                  <label style={{ display: "block", fontSize: "13px", fontWeight: 600, color: "#374151", marginBottom: "6px" }}>
+                    Tanggal & Jam Mulai <span style={{ color: "#dc2626" }}>*</span>
+                  </label>
+                  <input
+                    type="datetime-local"
+                    className="input-text"
+                    value={editMulai}
+                    onChange={(e) => setEditMulai(e.target.value)}
+                    required
+                    style={{ width: "100%" }}
+                  />
+                </div>
+
+                {/* Field: Tanggal Berakhir / Deadline */}
+                <div>
+                  <label style={{ display: "block", fontSize: "13px", fontWeight: 600, color: "#374151", marginBottom: "6px" }}>
+                    Tanggal & Jam Berakhir (Deadline / Perpanjang) <span style={{ color: "#dc2626" }}>*</span>
+                  </label>
+                  <input
+                    type="datetime-local"
+                    className="input-text"
+                    value={editSelesai}
+                    onChange={(e) => setEditSelesai(e.target.value)}
+                    required
+                    style={{ width: "100%", borderColor: "#16a34a" }}
+                  />
+                  <small style={{ color: "#005826", fontSize: "11px", fontWeight: 600, marginTop: "3px", display: "block" }}>
+                    Ubah ke tanggal mendatang untuk memperpanjang durasi periode.
+                  </small>
+                </div>
+
+                {/* Error message */}
+                {editErrorMsg && (
+                  <div
+                    style={{
+                      padding: "10px 14px",
+                      backgroundColor: "#fef2f2",
+                      border: "1px solid #fecaca",
+                      borderRadius: "8px",
+                      color: "#dc2626",
+                      fontSize: "13px",
+                      fontWeight: 500,
+                    }}
+                  >
+                    ⚠️ {editErrorMsg}
+                  </div>
+                )}
+              </div>
+
+              {/* Modal Footer */}
+              <div
+                style={{
+                  padding: "16px 24px",
+                  borderTop: "1px solid #f1f5f9",
+                  backgroundColor: "#f8fafc",
+                  display: "flex",
+                  justifyContent: "flex-end",
+                  gap: "12px",
+                  borderBottomLeftRadius: "16px",
+                  borderBottomRightRadius: "16px",
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={handleCloseEditModal}
+                  disabled={editSubmitting}
+                  style={{
+                    padding: "9px 18px",
+                    borderRadius: "8px",
+                    border: "1px solid #cbd5e1",
+                    background: "#ffffff",
+                    color: "#475569",
+                    fontWeight: 600,
+                    fontSize: "13px",
+                    cursor: "pointer",
+                  }}
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={editSubmitting}
+                  style={{
+                    padding: "9px 22px",
+                    borderRadius: "8px",
+                    border: "none",
+                    background: editSubmitting ? "#9ca3af" : "#005826",
+                    color: "#ffffff",
+                    fontWeight: 600,
+                    fontSize: "13px",
+                    cursor: editSubmitting ? "not-allowed" : "pointer",
+                    boxShadow: "0 2px 4px rgba(0, 88, 38, 0.2)",
+                  }}
+                >
+                  {editSubmitting ? "Menyimpan..." : "Simpan Perubahan"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

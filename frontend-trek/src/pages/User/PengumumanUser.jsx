@@ -26,7 +26,7 @@ export default function PengumumanUser() {
   const { supportUnreadCount } = useSupportUnread(role);
   const { unreadCount, refreshUnread } = useAnnouncementUnread();
 
-  const [isSidebarOpen, setIsSidebarOpen] = useState(window.innerWidth > 768);
+  const [isSidebarOpen, setIsSidebarOpen] = useState(window.innerWidth > 1024);
   const [announcements, setAnnouncements] = useState([]);
   const [historyAnnouncements, setHistoryAnnouncements] = useState([]);
   const [activeTab, setActiveTab] = useState("active"); // 'active' | 'history'
@@ -48,6 +48,7 @@ export default function PengumumanUser() {
       { label: "Stock Opname Barang", to: "/stock-opname" },
       { label: "Buat Pengajuan Baru", to: "/pengajuan" },
       { label: "Riwayat Pengajuan", to: "/riwayat" },
+      { label: "Data ATK", to: "/data-atk" },
       { label: "Pengumuman", to: "/pengumuman-user", active: true },
       { label: "Template Dokumen", to: "/template-dokumen" },
       { label: "Support", to: "/support" },
@@ -126,7 +127,7 @@ export default function PengumumanUser() {
         <div className="sidebar-overlay open" onClick={() => setIsSidebarOpen(false)} />
       )}
       <aside className={`sidebar ${isSidebarOpen ? "open" : ""}`}>
-        <SidebarLogo />
+        <SidebarLogo onClose={() => setIsSidebarOpen(false)} />
         <nav className="sidebar-menu">
           {sidebarMenus.map((m) => {
             const isActive = location.pathname === m.to || m.active;
@@ -138,6 +139,7 @@ export default function PengumumanUser() {
                 className={`menu-item ${isActive ? "active" : ""}`}
                 style={{ cursor: isActive ? "default" : "pointer" }}
                 onClick={() => {
+                  if (window.innerWidth <= 1024) setIsSidebarOpen(false);
                   if (!isActive) navigate(m.to);
                 }}
               >
@@ -215,7 +217,7 @@ export default function PengumumanUser() {
                   gap: "6px",
                 }}
               >
-                📢 Pengumuman Aktif
+                Pengumuman Aktif
                 {unreadCount > 0 && (
                   <span style={{ background: "#ef4444", color: "#fff", padding: "1px 7px", borderRadius: "10px", fontSize: "11px" }}>
                     {unreadCount}
@@ -236,7 +238,7 @@ export default function PengumumanUser() {
                   fontSize: "13.5px",
                 }}
               >
-                📜 Riwayat Semua Pengumuman
+                Riwayat Semua Pengumuman
               </button>
             </div>
 
@@ -274,7 +276,7 @@ export default function PengumumanUser() {
                        <div className="pengumuman-card-left">
                          <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "6px", flexWrap: "wrap" }}>
                            <span className={isImportant ? "badge-priority-important" : "badge-priority-normal"}>
-                             {isImportant ? "🔴 PENTING" : "🔵 INFO"}
+                             {isImportant ? "PENTING" : "INFO"}
                            </span>
                            {!item.is_read && (
                              <span style={{ background: "#22c55e", color: "#fff", padding: "2px 8px", borderRadius: "12px", fontSize: "11px", fontWeight: "700" }}>
@@ -319,7 +321,7 @@ export default function PengumumanUser() {
             <div className="pengumuman-modal-header">
               <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                 <span className={selectedAnnouncement.priority === "IMPORTANT" ? "badge-priority-important" : "badge-priority-normal"}>
-                  {selectedAnnouncement.priority === "IMPORTANT" ? "🔴 PENTING" : "🔵 INFO"}
+                  {selectedAnnouncement.priority === "IMPORTANT" ? "PENTING" : "INFO"}
                 </span>
                 <h3 style={{ margin: 0, fontSize: "16px", fontWeight: "700", color: "#1f2937" }}>
                   {selectedAnnouncement.title}

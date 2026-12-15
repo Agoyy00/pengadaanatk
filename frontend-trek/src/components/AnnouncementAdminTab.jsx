@@ -335,9 +335,8 @@ export default function AnnouncementAdminTab({ subTab = "active" }) {
           </select>
         </div>
 
-        {(isSuperadmin || true) && (
-          <button
-            onClick={openCreateModal}
+        <button
+          onClick={openCreateModal}
             style={{
               padding: "9px 16px",
               borderRadius: 8,
@@ -355,7 +354,6 @@ export default function AnnouncementAdminTab({ subTab = "active" }) {
           >
             + Buat Pengumuman Baru
           </button>
-        )}
       </div>
 
       {loading ? (

@@ -6,11 +6,12 @@ import "../../css/layout.css";
 import "../../css/Barang.css";
 import ImportExcelBarang from "../../components/ImportExcelBarang";
 import RoleSwitcher from "../../components/RoleSwitcher";
+import KelolaMasterSatuanModal from "../../components/KelolaMasterSatuanModal";
+import { FaTags } from "react-icons/fa";
 
 
 
 const API_BASE = import.meta.env.VITE_API_BASE;
-const token = localStorage.getItem("token");
 
 const normalizeRole = (role) =>
   String(role || "")
@@ -48,6 +49,7 @@ import useSupportUnread from "../../hooks/useSupportUnread";
 
 export default function KelolaBarangATK() {
   const navigate = useNavigate();
+  const token = localStorage.getItem("token");
   const { supportUnreadCount } = useSupportUnread("admin");
   const location = useLocation();
 
@@ -90,9 +92,27 @@ export default function KelolaBarangATK() {
   const [excelFile, setExcelFile] = useState(null);
   const [importOpen, setImportOpen] = useState(false);
 
-  // Custom Satuan State & Deleted Satuan State
-  const [customSatuanList, setCustomSatuanList] = useState([]);
-  const [deletedSatuanList, setDeletedSatuanList] = useState([]);
+  // Master Satuan State
+  const [satuanList, setSatuanList] = useState([]);
+  const [masterSatuanOpen, setMasterSatuanOpen] = useState(false);
+
+  const loadSatuanOptions = async () => {
+    try {
+      const res = await fetch(`${API_BASE}/options/satuan`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const json = await res.json();
+      if (json.success && Array.isArray(json.data)) {
+        setSatuanList(json.data);
+      }
+    } catch (err) {
+      console.error("Gagal load satuan options:", err);
+    }
+  };
+
+  useEffect(() => {
+    loadSatuanOptions();
+  }, []);
 
   const [form, setForm] = useState({
     nama: "",
@@ -103,105 +123,12 @@ export default function KelolaBarangATK() {
 
   // Unique list of all available satuan units
   const allSatuanList = useMemo(() => {
+    const fromDb = satuanList.map((s) => toTitleCase(s.value)).filter(Boolean);
     const fromBarangs = barangs.map((b) => toTitleCase(b.satuan)).filter(Boolean);
-    const combined = Array.from(
-      new Set([...DEFAULT_SATUAN_LIST, ...customSatuanList, ...fromBarangs])
-    );
-    const deletedLower = deletedSatuanList.map(toTitleCase);
-    return combined
-      .filter((s) => !deletedLower.includes(toTitleCase(s)))
-      .sort();
-  }, [barangs, customSatuanList, deletedSatuanList]);
-
-  const handleTambahSatuan = async () => {
-    const { value: inputSatuan } = await Swal.fire({
-      title: "Tambah Satuan Barang Baru",
-      input: "text",
-      inputLabel: "Masukkan nama satuan (contoh: Rim, Roll, Pack, Botol)",
-      inputPlaceholder: "Contoh: Rim",
-      showCancelButton: true,
-      confirmButtonText: "Lanjut Konfirmasi",
-      cancelButtonText: "Batal",
-      confirmButtonColor: "#2563eb",
-      inputValidator: (val) => {
-        if (!val || !val.trim()) {
-          return "Nama satuan tidak boleh kosong!";
-        }
-      },
-    });
-
-    if (inputSatuan) {
-      const formatted = toTitleCase(inputSatuan);
-
-      // Verifikasi cegah typo
-      const confirmResult = await Swal.fire({
-        title: "Konfirmasi Satuan Baru",
-        html: `Apakah nama satuan <strong>"${formatted}"</strong> sudah benar dan bebas typo?`,
-        icon: "question",
-        showCancelButton: true,
-        confirmButtonText: "Ya, Benar",
-        cancelButtonText: "Perbaiki",
-        confirmButtonColor: "#16a34a",
-        cancelButtonColor: "#64748b",
-      });
-
-      if (confirmResult.isConfirmed) {
-        // Remove from deleted list if previously deleted
-        setDeletedSatuanList((prev) =>
-          prev.filter((s) => toTitleCase(s) !== formatted)
-        );
-        if (!customSatuanList.includes(formatted)) {
-          setCustomSatuanList((prev) => [...prev, formatted]);
-        }
-        setForm((prev) => ({ ...prev, satuan: formatted }));
-        Swal.fire({
-          icon: "success",
-          title: "Satuan Ditambahkan",
-          text: `Satuan "${formatted}" berhasil ditambahkan dan dipilih.`,
-          timer: 1500,
-          showConfirmButton: false,
-        });
-      }
-    }
-  };
-
-  const handleHapusSatuan = async () => {
-    const currentSatuan = form.satuan;
-    if (!currentSatuan) return;
-
-    const formatted = toTitleCase(currentSatuan);
-
-    const confirmResult = await Swal.fire({
-      title: "Hapus Satuan?",
-      html: `Apakah Anda yakin ingin menghapus satuan <strong>"${formatted}"</strong> dari daftar opsi pilihan?`,
-      icon: "warning",
-      showCancelButton: true,
-      confirmButtonText: "Ya, Hapus Satuan",
-      cancelButtonText: "Batal",
-      confirmButtonColor: "#dc2626",
-      cancelButtonColor: "#64748b",
-    });
-
-    if (confirmResult.isConfirmed) {
-      setDeletedSatuanList((prev) => [...prev, formatted]);
-      setCustomSatuanList((prev) =>
-        prev.filter((s) => toTitleCase(s) !== formatted)
-      );
-
-      const remaining = allSatuanList.filter(
-        (s) => toTitleCase(s) !== formatted
-      );
-      setForm((prev) => ({ ...prev, satuan: remaining[0] || "" }));
-
-      Swal.fire({
-        icon: "success",
-        title: "Satuan Dihapus",
-        text: `Satuan "${formatted}" berhasil dihapus dari daftar opsi.`,
-        timer: 1500,
-        showConfirmButton: false,
-      });
-    }
-  };
+    return Array.from(
+      new Set([...fromDb, ...DEFAULT_SATUAN_LIST, ...fromBarangs])
+    ).sort();
+  }, [satuanList, barangs]);
 
   const formatRole = (role) => {
     if (!role) return "-";
@@ -232,6 +159,8 @@ export default function KelolaBarangATK() {
     return [
       { label: "Dashboard Admin", to: "/dashboardadmin" },
       { label: "Verifikasi Pengajuan", to: "/verifikasi" },
+      { label: "Klaim Barang User", to: "/klaim-barang" },
+      { label: "Monitoring Stok Real", to: "/monitoring-stok-real" },
       { label: "Kelola Barang ATK", to: "/kelola-barang", active: true },
       { label: "Grafik Usulan Barang", to: "/grafik-usulan-barang" },
       { label: "Stock Opname Barang", to: "/stock-opname" },
@@ -525,7 +454,7 @@ const onDeleteSelected = async () => {
 };
 
   
-  const [isSidebarOpen, setIsSidebarOpen] = useState(window.innerWidth > 768);
+  const [isSidebarOpen, setIsSidebarOpen] = useState(window.innerWidth > 1024);
 
   return (
     <div className="layout">
@@ -538,7 +467,7 @@ const onDeleteSelected = async () => {
         />
       )}
       <aside className={`sidebar ${isSidebarOpen ? "open" : ""}`}>
-        <SidebarLogo />
+        <SidebarLogo onClose={() => setIsSidebarOpen(false)} />
 
         <nav className="sidebar-menu">
           {sidebarMenus.map((m) => {
@@ -610,7 +539,30 @@ const onDeleteSelected = async () => {
             }}
           >
             <span>Daftar Barang</span>
-            <div className="action-buttons" style={{ display: "flex", gap: 8 }}>
+            <div className="action-buttons" style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <button
+              type="button"
+              className="btn-kelola-satuan"
+              onClick={() => setMasterSatuanOpen(true)}
+              style={{
+                padding: "10px 14px",
+                borderRadius: 10,
+                border: "1px solid #0284c7",
+                background: "#f0f9ff",
+                color: "#0369a1",
+                fontWeight: 700,
+                cursor: "pointer",
+                display: "flex",
+                alignItems: "center",
+                gap: 6,
+                fontSize: 13,
+                transition: "all 0.2s",
+              }}
+              title="Kelola & Tambah Satuan Barang"
+            >
+              <FaTags size={14} /> Kelola Satuan
+            </button>
+
             <button
               className="btn-import"
               onClick={() => setImportOpen(true)}
@@ -793,7 +745,7 @@ const onDeleteSelected = async () => {
           {/* MODAL */}
           {modalOpen && (
             <div className="modal-overlay">
-              <div className="modal-box-small" style={{ width: 560 }}>
+              <div className="modal-box-small" style={{ width: "100%", maxWidth: 560 }}>
                 <button className="close-btn-small" onClick={closeModal}>
                   ✖
                 </button>
@@ -932,50 +884,26 @@ const onDeleteSelected = async () => {
                   <label style={{ display: "block", marginTop: 10, marginBottom: 6, fontWeight: 600 }}>
                     Satuan Barang
                   </label>
-                  <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                    <select
-                      style={{
-                        flex: 1,
-                        padding: 10,
-                        borderRadius: 10,
-                        border: `1px solid ${errors.satuan ? "#ef4444" : "#ddd"}`,
-                        background: "#ffffff",
-                        fontSize: 14,
-                      }}
-                      value={form.satuan}
-                      onChange={(e) =>
-                        setForm((p) => ({ ...p, satuan: toTitleCase(e.target.value) }))
-                      }
-                    >
-                      {allSatuanList.map((s) => (
-                        <option key={s} value={s}>
-                          {s}
-                        </option>
-                      ))}
-                    </select>
-
-                    <button
-                      type="button"
-                      onClick={handleTambahSatuan}
-                      title="Tambah Satuan Barang Baru"
-                      style={{
-                        padding: "9px 12px",
-                        borderRadius: 10,
-                        border: "1px solid #3b82f6",
-                        background: "#eff6ff",
-                        color: "#1d4ed8",
-                        fontWeight: 700,
-                        cursor: "pointer",
-                        fontSize: 13,
-                        display: "flex",
-                        alignItems: "center",
-                        gap: 4,
-                        whiteSpace: "nowrap",
-                      }}
-                    >
-                      Tambah
-                    </button>
-                  </div>
+                  <select
+                    style={{
+                      width: "100%",
+                      padding: 10,
+                      borderRadius: 10,
+                      border: `1px solid ${errors.satuan ? "#ef4444" : "#ddd"}`,
+                      background: "#ffffff",
+                      fontSize: 14,
+                    }}
+                    value={form.satuan}
+                    onChange={(e) =>
+                      setForm((p) => ({ ...p, satuan: toTitleCase(e.target.value) }))
+                    }
+                  >
+                    {allSatuanList.map((s) => (
+                      <option key={s} value={s}>
+                        {s}
+                      </option>
+                    ))}
+                  </select>
 
                   {errors.satuan && (
                     <div style={{ color: "#ef4444", marginTop: 6 }}>{errors.satuan}</div>
@@ -1094,6 +1022,18 @@ const onDeleteSelected = async () => {
           onSubmit={handleImportExcel}
         />
         )}
+
+        <KelolaMasterSatuanModal
+          isOpen={masterSatuanOpen}
+          onClose={() => setMasterSatuanOpen(false)}
+          onUpdate={(newVal) => {
+            loadSatuanOptions();
+            if (newVal) {
+              setForm((p) => ({ ...p, satuan: newVal }));
+            }
+          }}
+          currentSelected={form.satuan}
+        />
         </section>
       </main>
     </div>

@@ -78,8 +78,9 @@ export default function ImportExcelBarang({
 
         <div className="import-download">
           <p>Contoh template excel <a
-          href="http://127.0.0.1:8000/download-template"
+          href={`${(import.meta.env.VITE_API_BASE || "http://localhost:8000/api").replace(/\/api\/?$/, "")}/download-template`}
           className="download-btn"
+          download
           >
           Download Template Excel
         </a></p>

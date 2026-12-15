@@ -4,7 +4,6 @@ import Swal from "sweetalert2";
 import useSupportUnread from "../../hooks/useSupportUnread";
 
 const API_BASE = import.meta.env.VITE_API_BASE;
-const token = localStorage.getItem("token");
 
 const PRIORITY_CONFIG = {
   low: { label: "Low", bg: "#dcfce7", color: "#16a34a", border: "#bbf7d0" },
@@ -19,6 +18,7 @@ const STATUS_CONFIG = {
 };
 
 export default function TicketList({ showCreateButton = true }) {
+  const token = localStorage.getItem("token");
   const navigate = useNavigate();
   const [tickets, setTickets] = useState([]);
   const [loading, setLoading] = useState(true);

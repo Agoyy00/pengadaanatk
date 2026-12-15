@@ -113,7 +113,7 @@ class BarangController extends Controller
     public function store(Request $request)
     {
         $validated = $request->validate([
-            'actor_user_id' => 'required|exists:users,id',
+            'actor_user_id' => 'nullable|exists:users,id',
             'nama'          => 'required|string|max:255',
             'kode'          => 'required|string|max:50',
             'satuan'        => 'required|string|max:50',
@@ -121,6 +121,7 @@ class BarangController extends Controller
             'gambar'        => 'nullable|image|mimes:jpg,jpeg,png,webp|max:2048',
         ]);
 
+        $actorUserId = $request->user()?->id ?? (int)($validated['actor_user_id'] ?? 1);
         $nama   = $this->normalizeNama($validated['nama']);
         $kode   = $this->normalizeKode($validated['kode']);
         $satuan = $this->normalizeSatuan($validated['satuan']);
@@ -147,7 +148,7 @@ class BarangController extends Controller
 
         // LOG ACTIVITY
         \Illuminate\Support\Facades\DB::table('admin_activity_logs')->insert([
-            'user_id'     => $validated['actor_user_id'] ?? \Illuminate\Support\Facades\Auth::id() ?? 1,
+            'user_id'     => $actorUserId,
             'action'      => 'barang_create',
             'description' => "Admin melakukan aksi [CREATE] pada Barang: {$barang->nama}",
             'details'     => json_encode(['id' => $barang->id, 'nama' => $barang->nama, 'kode' => $barang->kode]),
@@ -170,7 +171,7 @@ class BarangController extends Controller
             $barang->save();
         }
 
-        $this->writeLog($barang->id, (int)$validated['actor_user_id'], 'create', null, $barang->toArray());
+        $this->writeLog($barang->id, $actorUserId, 'create', null, $barang->toArray());
 
         return response()->json([
             'success' => true,
@@ -183,7 +184,7 @@ class BarangController extends Controller
     public function update(Request $request, Barang $barang)
     {
         $validated = $request->validate([
-            'actor_user_id' => 'required|exists:users,id',
+            'actor_user_id' => 'nullable|exists:users,id',
             'nama'          => 'required|string|max:255',
             'kode'          => 'required|string|max:50',
             'satuan'        => 'required|string|max:50',
@@ -191,6 +192,7 @@ class BarangController extends Controller
             'gambar'        => 'nullable|image|mimes:jpg,jpeg,png,webp|max:2048',
         ]);
 
+        $actorUserId = $request->user()?->id ?? (int)($validated['actor_user_id'] ?? 1);
         $old = $barang->toArray();
 
         $nama   = $this->normalizeNama($validated['nama']);
@@ -254,14 +256,14 @@ class BarangController extends Controller
     // =========================
     // VALIDASI USER PENGHAPUS
     // =========================
-    $actorUserId = $request->input('actor_user_id');
+        $actorUserId = $request->user()?->id ?? $request->input('actor_user_id');
 
-    if (!$actorUserId || !\App\Models\User::where('id', $actorUserId)->exists()) {
-        return response()->json([
-            'success' => false,
-            'message' => 'User penghapus tidak valid.'
-        ], 422);
-    }
+        if (!$actorUserId || !\App\Models\User::where('id', $actorUserId)->exists()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'User penghapus tidak valid.'
+            ], 422);
+        }
 
     // =========================
     // CEK: BARANG SUDAH DIPAKAI ATAU BELUM
@@ -308,17 +310,18 @@ class BarangController extends Controller
     public function updateHarga(Request $request, Barang $barang)
     {
         $validated = $request->validate([
-            'actor_user_id' => 'required|exists:users,id',
+            'actor_user_id' => 'nullable|exists:users,id',
             'harga_satuan'  => 'required|integer|min:0|max:1000000000',
         ]);
 
+        $actorUserId = $request->user()?->id ?? (int)($validated['actor_user_id'] ?? 1);
         $old = $barang->toArray();
 
         $barang->harga_satuan = $validated['harga_satuan'];
         $barang->save();
 
         // ✅ LOG UPDATE HARGA
-        $this->writeLog($barang->id, (int)$validated['actor_user_id'], 'update_harga', $old, $barang->toArray());
+        $this->writeLog($barang->id, $actorUserId, 'update_harga', $old, $barang->toArray());
 
         return response()->json([
             'success' => true,
@@ -409,6 +412,14 @@ public function importExcel(Request $request)
 
             $satuan = $this->normalizeSatuan($data['satuan'] ?? 'Dus');
             $harga = (int) ($data['harga'] ?? 0);
+
+            // Pastikan satuan terdaftar di master opsi
+            if (!empty($satuan)) {
+                \App\Models\Option::firstOrCreate([
+                    'type'  => 'satuan',
+                    'value' => $satuan,
+                ]);
+            }
 
             $kode = 'ATK-' . str_pad($nextNumber, 3, '0', STR_PAD_LEFT);
             $nextNumber++;

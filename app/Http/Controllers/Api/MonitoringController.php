@@ -51,7 +51,7 @@ class MonitoringController extends Controller
     public function userRequests(Request $request)
     {
         $user = $request->user();
-        $query = Pengajuan::with(['items.barang', 'user', 'lampirans', 'pengambilan'])
+        $query = Pengajuan::with(['items.barang', 'items.claimedBy', 'user', 'lampirans', 'pengambilan'])
             ->orderBy('created_at', 'desc');
 
         // Scoping hak akses: Jika admin unit, batasi ke unit yang sama jika diperlukan

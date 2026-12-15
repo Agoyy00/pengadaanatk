@@ -53,7 +53,9 @@ export default function TemplateDokumen() {
       return [
         { label: "Dashboard Super Admin", to: "/dashboardsuperadmin" },
         { label: "Monitoring Admin & User", to: "/superadmin/monitoring" },
-        { label: "Grafik Barang", to: "/superadmin/grafik-barang" },
+        { label: "Data ATK User", to: "/superadmin/data-atk-user" },
+        { label: "Master Data", to: "/superadmin/master-data" },
+        { label: "Data Barang", to: "/superadmin/data-barang" },
         { label: "Grafik Belanja", to: "/superadmin/grafik-belanja" },
         { label: "Approval Pengajuan", to: "/approval" },
         { label: "Tambah & Kelola User", to: "/tambahuser" },
@@ -77,6 +79,7 @@ export default function TemplateDokumen() {
         { label: "Stock Opname Barang", to: "/stock-opname" },
         { label: "Buat Pengajuan Baru", to: "/pengajuan" },
         { label: "Riwayat Pengajuan", to: "/riwayat" },
+        { label: "Data ATK", to: "/data-atk" },
         { label: "Template Dokumen", to: "/template-dokumen", active: true },
         { label: "Support", to: "/support" },
       ];
@@ -84,7 +87,7 @@ export default function TemplateDokumen() {
   }, [role]);
 
 
-  const [isSidebarOpen, setIsSidebarOpen] = useState(window.innerWidth > 768);
+  const [isSidebarOpen, setIsSidebarOpen] = useState(window.innerWidth > 1024);
 
   const handleDownloadStockOpnameTemplate = async () => {
     try {
@@ -169,7 +172,7 @@ export default function TemplateDokumen() {
         />
       )}
       <aside className={`sidebar ${isSidebarOpen ? "open" : ""}`}>
-        <SidebarLogo />
+        <SidebarLogo onClose={() => setIsSidebarOpen(false)} />
 
         <nav className="sidebar-menu">
           {sidebarMenus.map((m) => {
@@ -181,6 +184,7 @@ export default function TemplateDokumen() {
                 className={`menu-item ${isActive ? "active" : ""}`}
                 style={{ cursor: isActive ? "default" : "pointer" }}
                 onClick={() => {
+                  if (window.innerWidth <= 1024) setIsSidebarOpen(false);
                   if (!isActive) navigate(m.to);
                 }}
               >
@@ -247,7 +251,7 @@ export default function TemplateDokumen() {
             <div
               style={{
                 display: "grid",
-                gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))",
+                gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))",
                 gap: 20,
               }}
             >

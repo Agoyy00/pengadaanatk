@@ -10,7 +10,6 @@ import RoleSwitcher from "../components/RoleSwitcher";
 import PeriodeTimer from "../components/PeriodeTimer";
 
 const API_BASE = import.meta.env.VITE_API_BASE;
-const token = localStorage.getItem("token");
 
 const normalizeRole = (role) =>
   String(role || "")
@@ -20,10 +19,12 @@ const normalizeRole = (role) =>
 import SidebarLogo from "../components/SidebarLogo";
 import useSupportUnread from "../hooks/useSupportUnread";
 import KelolaSatuanModal from "../components/KelolaSatuanModal";
+import FormDistribusiInternalModal from "../components/FormDistribusiInternalModal";
 
 export default function StockOpname() {
   const navigate = useNavigate();
   const location = useLocation();
+  const token = localStorage.getItem("token");
 
   const storedUser = localStorage.getItem("user");
   const currentUser = storedUser ? JSON.parse(storedUser) : null;
@@ -46,6 +47,7 @@ export default function StockOpname() {
   const [lockedBarangIds, setLockedBarangIds] = useState([]);
   const [selectedOpnameIds, setSelectedOpnameIds] = useState([]);
   const [selectedUnits, setSelectedUnits] = useState([]);
+  const [distribusiModalOpen, setDistribusiModalOpen] = useState(false);
 
   // Filters
   const [statusFilter, setStatusFilter] = useState("all");
@@ -230,9 +232,13 @@ export default function StockOpname() {
       return [
         { label: "Dashboard Super Admin", to: "/dashboardsuperadmin" },
         { label: "Monitoring Admin & User", to: "/superadmin/monitoring" },
-        { label: "Grafik Barang", to: "/superadmin/grafik-barang" },
+        { label: "Data ATK User", to: "/superadmin/data-atk-user" },
+        { label: "Master Data", to: "/superadmin/master-data" },
+        { label: "Data Barang", to: "/superadmin/data-barang" },
         { label: "Grafik Belanja", to: "/superadmin/grafik-belanja" },
         { label: "Approval Pengajuan", to: "/approval" },
+        { label: "Klaim Barang User", to: "/klaim-barang" },
+        { label: "Monitoring Stok Real", to: "/monitoring-stok-real" },
         { label: "Tambah & Kelola User", to: "/tambahuser" },
         { label: "Atur Periode", to: "/periode" },
         { label: "Daftar Barang ATK", to: "/superadmin/daftar-barang" },
@@ -243,6 +249,8 @@ export default function StockOpname() {
       return [
         { label: "Dashboard Admin", to: "/dashboardadmin" },
         { label: "Verifikasi Pengajuan", to: "/verifikasi" },
+        { label: "Klaim Barang User", to: "/klaim-barang" },
+        { label: "Monitoring Stok Real", to: "/monitoring-stok-real" },
         { label: "Kelola Barang ATK", to: "/kelola-barang" },
         { label: "Grafik Usulan Barang", to: "/grafik-usulan-barang" },
         { label: "Stock Opname Barang", to: "/stock-opname", active: true },
@@ -254,6 +262,7 @@ export default function StockOpname() {
         { label: "Stock Opname Barang", to: "/stock-opname", active: true },
         { label: "Buat Pengajuan Baru", to: "/pengajuan" },
         { label: "Riwayat Pengajuan", to: "/riwayat" },
+        { label: "Data ATK", to: "/data-atk" },
         { label: "Template Dokumen", to: "/template-dokumen" },
         { label: "Support", to: "/support" },
       ];
@@ -371,7 +380,7 @@ export default function StockOpname() {
 
       const header = "kode_barang;nama_barang;satuan;stok_sistem;stok_fisik";
       const rows = masterData.map((b) =>
-        `${b.kode};${b.nama};;${b.stok};`
+        `${b.kode};${b.nama};${b.satuan || ''};${b.stok};`
       );
       const csvContent = [header, ...rows].join("\n");
 
@@ -480,6 +489,12 @@ export default function StockOpname() {
                 );
               });
 
+            const matchedSatuanOption = (satuanOptions || []).find(
+              (opt) => cleanText(opt) === satuanCSV
+            );
+            const displaySatuan = matchedSatuanOption || 
+              (cols[2].trim().toLowerCase().split(/\s+/).map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(" "));
+
             if (matchedBarang) {
               const exists = previewItems.some(it => it.barang_id === matchedBarang.id);
               if (!exists) {
@@ -488,7 +503,7 @@ export default function StockOpname() {
                   barang_id: matchedBarang.id,
                   kode: matchedBarang.kode,
                   nama: matchedBarang.nama,
-                  satuan: satuanCSV,
+                  satuan: displaySatuan,
                   stok_sistem: matchedBarang.stok || 0,
                   stok_fisik: stokFisikVal,
                   selisih: selisih,
@@ -1158,7 +1173,7 @@ export default function StockOpname() {
   };
 
 
-  const [isSidebarOpen, setIsSidebarOpen] = useState(window.innerWidth > 768);
+  const [isSidebarOpen, setIsSidebarOpen] = useState(window.innerWidth > 1024);
 
   return (
     <div className="layout">
@@ -1171,7 +1186,7 @@ export default function StockOpname() {
         />
       )}
       <aside className={`sidebar ${isSidebarOpen ? "open" : ""}`}>
-        <SidebarLogo />
+        <SidebarLogo onClose={() => setIsSidebarOpen(false)} />
 
         <nav className="sidebar-menu">
           {sidebarMenus.map((m) => {
@@ -1183,6 +1198,7 @@ export default function StockOpname() {
                 className={`menu-item ${isActive ? "active" : ""}`}
                 style={{ cursor: isActive ? "default" : "pointer" }}
                 onClick={() => {
+                  if (window.innerWidth <= 1024) setIsSidebarOpen(false);
                   if (!isActive) navigate(m.to);
                 }}
               >
@@ -1342,6 +1358,27 @@ export default function StockOpname() {
                       >
                         Buat Laporan Manual
                       </button>
+                      <button
+                        type="button"
+                        onClick={() => setDistribusiModalOpen(true)}
+                        style={{
+                          padding: "8px 16px",
+                          fontSize: "13px",
+                          fontWeight: "700",
+                          borderRadius: "8px",
+                          margin: 0,
+                          cursor: "pointer",
+                          background: "linear-gradient(135deg, #0284c7, #0369a1)",
+                          color: "#fff",
+                          border: "none",
+                          boxShadow: "0 2px 6px rgba(2, 132, 199, 0.25)",
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: "6px"
+                        }}
+                      >
+                        📦 Form Pengambilan Barang
+                      </button>
                     </div>
                   )}
 
@@ -1398,7 +1435,7 @@ export default function StockOpname() {
                   </div>
 
                   {/* Unit Dropdown Filter */}
-                  <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                  <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
                     <label style={{ fontSize: 13, fontWeight: 700, color: "#374151", whiteSpace: "nowrap" }}>
                       Filter Unit:
                     </label>
@@ -1426,6 +1463,28 @@ export default function StockOpname() {
                         </option>
                       ))}
                     </select>
+
+                    {role === "superadmin" && (
+                      <button
+                        type="button"
+                        onClick={() => navigate("/superadmin/master-data")}
+                        title="Kelola Unit"
+                        style={{
+                          fontSize: 10,
+                          fontWeight: 700,
+                          color: "#2563eb",
+                          background: "#eff6ff",
+                          border: "1px solid #bfdbfe",
+                          borderRadius: 6,
+                          padding: "2px 6px",
+                          cursor: "pointer",
+                          marginLeft: 4,
+                          lineHeight: 1.2,
+                        }}
+                      >
+                        Kelola
+                      </button>
+                    )}
 
                     {role === "superadmin" && selectedUnits.length > 0 && (
                       <button
@@ -1820,7 +1879,7 @@ export default function StockOpname() {
       {/* CREATE MODAL */}
       {modalOpen && (
         <div className="modal-overlay">
-          <div className="modal-box-small" style={{ width: 560 }}>
+          <div className="modal-box-small" style={{ width: "100%", maxWidth: 560 }}>
             <button className="close-btn-small" onClick={closeModal}>
               ✖
             </button>
@@ -1913,8 +1972,28 @@ export default function StockOpname() {
 
               {/* Unit */}
               <div style={{ marginTop: 16 }}>
-                <label style={{ display: "block", marginBottom: 6 }}>
+                <label style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
                   <b>Unit / Bagian</b>
+                  {(role === "superadmin" || role === "admin") && (
+                    <button
+                      type="button"
+                      onClick={() => navigate("/superadmin/master-data")}
+                      title="Kelola Unit / Bagian"
+                      style={{
+                        fontSize: 11,
+                        fontWeight: 700,
+                        color: "#2563eb",
+                        background: "#eff6ff",
+                        border: "1px solid #bfdbfe",
+                        borderRadius: 6,
+                        padding: "2px 8px",
+                        cursor: "pointer",
+                        lineHeight: 1.2,
+                      }}
+                    >
+                      Kelola
+                    </button>
+                  )}
                 </label>
                 <select
                   value={unit}
@@ -1968,8 +2047,28 @@ export default function StockOpname() {
                 </div>
 
                 <div>
-                  <label style={{ display: "block", marginBottom: 6 }}>
+                  <label style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
                     <b>Satuan Barang</b>
+                    {(role === "superadmin" || role === "admin") && (
+                      <button
+                        type="button"
+                        onClick={() => navigate("/superadmin/master-data")}
+                        title="Kelola Satuan"
+                        style={{
+                          fontSize: 11,
+                          fontWeight: 700,
+                          color: "#2563eb",
+                          background: "#eff6ff",
+                          border: "1px solid #bfdbfe",
+                          borderRadius: 6,
+                          padding: "2px 8px",
+                          cursor: "pointer",
+                          lineHeight: 1.2,
+                        }}
+                      >
+                        Kelola
+                      </button>
+                    )}
                   </label>
                   <select
                     value={satuan}
@@ -2077,7 +2176,7 @@ export default function StockOpname() {
       {/* VERIFY MODAL */}
       {verifyModalOpen && selectedVerifyOpname && (
         <div className="modal-overlay">
-          <div className="modal-box-small" style={{ width: 560 }}>
+          <div className="modal-box-small" style={{ width: "100%", maxWidth: 560 }}>
             <button className="close-btn-small" onClick={closeVerifyModal}>
               ✖
             </button>
@@ -2387,7 +2486,14 @@ export default function StockOpname() {
               </div>
             </div>
           </div>
-      )}
-    </div>
-  );
-}
+       )}
+       {distribusiModalOpen && (
+         <FormDistribusiInternalModal
+           isOpen={distribusiModalOpen}
+           onClose={() => setDistribusiModalOpen(false)}
+           onSuccess={() => { loadOpnames(); }}
+         />
+       )}
+     </div>
+   );
+ }

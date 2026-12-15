@@ -9,11 +9,20 @@ import RoleSwitcher from "../../components/RoleSwitcher";
 import PeriodeTimer from "../../components/PeriodeTimer";
 import SidebarLogo from "../../components/SidebarLogo";
 import useSupportUnread from "../../hooks/useSupportUnread";
+import api from "../../api";
 
-const NumericInput = ({ value, onChange, placeholder = "0", disabled = false, className = "", readOnly = false }) => {
+const NumericInput = ({
+  value,
+  onChange,
+  placeholder = "0",
+  disabled = false,
+  className = "",
+  readOnly = false,
+  style = {},
+}) => {
   const [display, setDisplay] = React.useState(() => {
-    const v = value ?? 0;
-    return v === 0 ? "" : String(v);
+    if (value === "" || value === null || value === undefined) return "";
+    return String(value);
   });
   const justBlurred = React.useRef(false);
 
@@ -22,23 +31,26 @@ const NumericInput = ({ value, onChange, placeholder = "0", disabled = false, cl
       justBlurred.current = false;
       return;
     }
-    const v = value ?? 0;
-    setDisplay(v === 0 ? "" : String(v));
+    if (value === "" || value === null || value === undefined) {
+      setDisplay("");
+    } else {
+      setDisplay(String(value));
+    }
   }, [value]);
 
   const handleChange = (e) => {
     const raw = e.target.value;
     const cleaned = raw.replace(/[^0-9]/g, "");
     setDisplay(cleaned);
-    const num = cleaned === "" ? 0 : parseInt(cleaned, 10) || 0;
+    const num = cleaned === "" ? "" : parseInt(cleaned, 10);
     onChange(num);
   };
 
   const handleBlur = () => {
     if (display === "") {
       justBlurred.current = true;
-      setDisplay("0");
-      onChange(0);
+      setDisplay("");
+      onChange("");
     }
   };
 
@@ -46,6 +58,7 @@ const NumericInput = ({ value, onChange, placeholder = "0", disabled = false, cl
     <input
       type="text"
       inputMode="numeric"
+      pattern="[0-9]*"
       className={`input-number ${className}`}
       value={display}
       onChange={handleChange}
@@ -53,6 +66,7 @@ const NumericInput = ({ value, onChange, placeholder = "0", disabled = false, cl
       placeholder={placeholder}
       disabled={disabled}
       readOnly={readOnly}
+      style={style}
     />
   );
 };
@@ -62,7 +76,6 @@ function Pengajuan() {
   const location = useLocation();
   const [currentStep, setCurrentStep] = useState(1);
 
-  const STORAGE_URL = `${import.meta.env.VITE_BACKEND_BASE}/storage/barang`;
   const token = localStorage.getItem("token");
 
   const storedUser = localStorage.getItem("user");
@@ -79,6 +92,9 @@ function Pengajuan() {
     currentUser?.role_id === 1 ||
     userEmail.startsWith("superadmin");
 
+  // Superadmin yang meminjam role user (impersonate) melewati cek mandatory
+  const isSuperAdminImpersonating = isSuperAdmin && activeRole === "user";
+
   // STEP 1 – data pengajuan
   const [tahunAkademik, setTahunAkademik] = useState("");
   const [namaPemohon, setNamaPemohon] = useState("");
@@ -88,12 +104,14 @@ function Pengajuan() {
     const savedUnit = localStorage.getItem("selectedUnit");
     return userUnit || savedUnit || "";
   });
-  const unitLocked = !!(
-    currentUser?.unit &&
-    currentUser?.unit_tahun_akademik &&
-    tahunAkademik &&
-    currentUser.unit_tahun_akademik === tahunAkademik
-  );
+  const unitLocked = isSuperAdminImpersonating
+    ? false
+    : !!(
+        currentUser?.unit &&
+        currentUser?.unit_tahun_akademik &&
+        tahunAkademik &&
+        currentUser.unit_tahun_akademik === tahunAkademik
+      );
   const [limitChecked, setLimitChecked] = useState(false);
 
   // Dynamic Options (Jabatan & Unit)
@@ -102,10 +120,8 @@ function Pengajuan() {
 
   const loadJabatanOptions = async () => {
     try {
-      const res = await fetch(`${API_BASE}/options/jabatan`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      const json = await res.json();
+      const res = await api.get('/options/jabatan');
+      const json = res.data;
       if (json.success && Array.isArray(json.data)) {
         setJabatanOptions(json.data);
       }
@@ -116,10 +132,8 @@ function Pengajuan() {
 
   const loadUnitOptions = async () => {
     try {
-      const res = await fetch(`${API_BASE}/options/unit`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      const json = await res.json();
+      const res = await api.get('/options/unit');
+      const json = res.data;
       if (json.success && Array.isArray(json.data)) {
         setUnitOptions(json.data);
       }
@@ -180,15 +194,8 @@ function Pengajuan() {
 
             if (editRes.isConfirmed && editRes.value) {
                 try {
-                    const putRes = await fetch(`${API_BASE}/options/${id}`, {
-                        method: "PUT",
-                        headers: {
-                            "Content-Type": "application/json",
-                            Authorization: `Bearer ${token}`
-                        },
-                        body: JSON.stringify({ value: editRes.value })
-                    });
-                    const putJson = await putRes.json();
+                    const putRes = await api.put(`/options/${id}`, { value: editRes.value });
+                    const putJson = putRes.data;
                     if (putJson.success) {
                         await refreshFn();
                         setFn(editRes.value);
@@ -207,11 +214,8 @@ function Pengajuan() {
             const id = e.target.getAttribute('data-id');
             const val = e.target.getAttribute('data-val');
             try {
-              const delRes = await fetch(`${API_BASE}/options/${id}`, {
-                method: "DELETE",
-                headers: { Authorization: `Bearer ${token}` }
-              });
-              const delJson = await delRes.json();
+              const delRes = await api.delete(`/options/${id}`);
+              const delJson = delRes.data;
               if (delJson.success) {
                 Swal.close();
                 await refreshFn();
@@ -235,15 +239,8 @@ function Pengajuan() {
 
     if (res.isConfirmed && res.value) {
       try {
-        const addRes = await fetch(`${API_BASE}/options/${type}`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`
-          },
-          body: JSON.stringify({ value: res.value })
-        });
-        const addJson = await addRes.json();
+        const addRes = await api.post(`/options/${type}`, { value: res.value });
+        const addJson = addRes.data;
         if (addJson.success) {
           await refreshFn();
           setFn(res.value);
@@ -311,16 +308,8 @@ function Pengajuan() {
       try {
         setPeriodeLoading(true);
 
-        const res = await fetch(`${API_BASE}/periode/active?jenis=pengajuan`);
-
-        if (!res.ok) {
-          setPeriodeOpen(false);
-          setPeriodeMessage("Periode Pengajuan saat ini belum dibuka.");
-          setLimitChecked(true);
-          return;
-        }
-
-        const data = await res.json();
+        const res = await api.get('/periode/active?jenis=pengajuan');
+        const data = res.data;
 
         const isOpen =
           data.is_open === true ||
@@ -345,7 +334,7 @@ function Pengajuan() {
       } catch (err) {
         console.error("Gagal cek periode:", err);
         setPeriodeOpen(false);
-        setPeriodeMessage("Gagal memuat status Periode Pengajuan.");
+        setPeriodeMessage("Periode Pengajuan saat ini belum dibuka.");
         setLimitChecked(true);
       } finally {
         setPeriodeLoading(false);
@@ -356,8 +345,16 @@ function Pengajuan() {
   }, []);
 
 
-  // ====== CEK: user sudah pernah mengajukan di tahun akademik ini? ======
+// ====== CEK: user sudah pernah mengajukan di tahun akademik ini? ======
   useEffect(() => {
+    // Superadmin yang meminjam role user: bypass semua cek mandatory
+    if (isSuperAdminImpersonating) {
+      setLimitError(null);
+      setStockOpnameRequired(false);
+      setLimitChecked(true);
+      return;
+    }
+
     if (!periodeLoading && !periodeOpen) {
       setLimitChecked(true);
       return;
@@ -369,22 +366,10 @@ function Pengajuan() {
     async function checkLimit() {
       try {
         setLimitChecked(false);
-        const res = await fetch(
-          `${API_BASE}/pengajuan/check/${userId}?tahun=${encodeURIComponent(tahunAkademik)}`,
-          {
-            headers: {
-              Accept: "application/json",
-              Authorization: `Bearer ${token}`,
-            },
-          }
+        const res = await api.get(
+          `/pengajuan/check/${userId}?tahun=${encodeURIComponent(tahunAkademik)}`
         );
-
-        if (!res.ok) {
-          setLimitChecked(true);
-          return;
-        }
-
-        const data = await res.json();
+        const data = res.data;
 
         if (data.already) {
           setLimitError(
@@ -409,7 +394,7 @@ function Pengajuan() {
     }
 
     checkLimit();
-  }, [tahunAkademik, userId, periodeLoading, periodeOpen]);
+  }, [tahunAkademik, userId, periodeLoading, periodeOpen, isSuperAdminImpersonating]);
 
 
   // ====== PERSISTENCE: RESTORE DRAFT ITEMS ======
@@ -435,19 +420,8 @@ function Pengajuan() {
 
     async function loadDraftFromStockOpname() {
       try {
-        const res = await fetch(
-          `${API_BASE}/stock-opname/draft-pengajuan`,
-          {
-            headers: {
-              Authorization: `Bearer ${token}`,
-              Accept: "application/json",
-            },
-          }
-        );
-
-        if (!res.ok) return;
-
-        const data = await res.json();
+        const res = await api.get('/stock-opname/draft-pengajuan');
+        const data = res.data;
         if (data.success && Array.isArray(data.items) && data.items.length > 0) {
           const firstUnit = data.items[0]?.unit;
           if (firstUnit && !unit) {
@@ -503,17 +477,8 @@ function Pengajuan() {
       try {
         setLoadingSearch(true);
 
-        const res = await fetch(
-          `${API_BASE}/barang?q=${encodeURIComponent(query)}`,
-          {
-            headers: {
-              "Accept": "application/json",
-              "Authorization": `Bearer ${token}`,
-            },
-          }
-        );
-
-        const data = await res.json(); // ✅ data DIDEFINISIKAN DI SINI
+        const res = await api.get(`/barang?q=${encodeURIComponent(query)}`);
+        const data = res.data;
 
         const keyword = query.trim().toLowerCase();
 
@@ -576,20 +541,18 @@ function Pengajuan() {
 
     try {
       setImportLoading(true);
-      const res = await fetch(`${API_BASE}/stock-opname/draft-pengajuan`, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
-      const data = await res.json();
+      const res = await api.get('/stock-opname/draft-pengajuan');
+      const data = res.data;
 
       if (!data.success || !Array.isArray(data.items) || data.items.length === 0) {
         Swal.fire("Info", "Belum ada data stock opname untuk periode ini.", "info");
         return;
       }
 
-      const header = "nama_barang;satuan;kebutuhan_total;sisa_stok_saat_ini";
+      const header = "nama_barang;satuan;jumlah_diajukan;sisa_stok_saat_ini;kebutuhan_total";
       const rows = data.items.map((it) => {
         const sisa = it.sisa_stok ?? it.stok_fisik ?? it.hasil_verifikasi ?? 0;
-        return `${it.nama || ''};${it.satuan || ''};;${sisa}`;
+        return `${it.nama || ''};${it.satuan || ''};;${sisa};`;
       });
       const csvContent = [header, ...rows].join("\n");
 
@@ -604,7 +567,7 @@ function Pengajuan() {
       Swal.fire({
         icon: "success",
         title: "Template Dinamis Diunduh",
-        text: `Template berisi ${data.items.length} barang hasil stock opname Anda pada periode ini. Isi kolom Kebutuhan Total lalu upload kembali.`,
+        text: `Template berisi ${data.items.length} barang hasil stock opname Anda pada periode ini. Isi kolom Jumlah Diajukan lalu upload kembali.`,
         confirmButtonColor: "#2563eb",
       });
     } catch (err) {
@@ -790,7 +753,8 @@ function Pengajuan() {
       // Cari baris header kolom secara fleksibel
       let headerRowIdx = -1;
       let nameIdx = 0;
-      let kebutuhanIdx = 2;
+      let diajukanIdx = -1;
+      let kebutuhanIdx = -1;
 
       for (let r = 0; r < Math.min(parsedRows.length, 10); r++) {
         const row = (parsedRows[r] || []).map((cell) =>
@@ -802,17 +766,17 @@ function Pengajuan() {
         if (foundName !== -1) {
           headerRowIdx = r;
           nameIdx = foundName;
-          const foundKebutuhan = row.findIndex(
-            (c) =>
-              c.includes("kebutuhan") ||
-              c.includes("qty") ||
-              c.includes("jumlah") ||
-              c.includes("total")
+          
+          diajukanIdx = row.findIndex(
+            (c) => c.includes("diajukan") || c.includes("usulan")
           );
-          if (foundKebutuhan !== -1) {
-            kebutuhanIdx = foundKebutuhan;
-          } else {
-            kebutuhanIdx = row.length > 2 ? 2 : 1;
+          kebutuhanIdx = row.findIndex(
+            (c) => c.includes("kebutuhan") || c.includes("total")
+          );
+          if (diajukanIdx === -1 && kebutuhanIdx === -1) {
+            const foundQty = row.findIndex((c) => c.includes("qty") || c.includes("jumlah"));
+            if (foundQty !== -1) diajukanIdx = foundQty;
+            else diajukanIdx = row.length > 2 ? 2 : 1;
           }
           break;
         }
@@ -821,14 +785,12 @@ function Pengajuan() {
       if (headerRowIdx === -1) {
         headerRowIdx = 0;
         nameIdx = 0;
-        kebutuhanIdx = parsedRows[0]?.length > 2 ? 2 : 1;
+        diajukanIdx = parsedRows[0]?.length > 2 ? 2 : 1;
       }
 
       // Ambil data resmi stock opname user untuk periode ini
-      const soRes = await fetch(`${API_BASE}/stock-opname/draft-pengajuan`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      const soData = await soRes.json();
+      const soRes = await api.get('/stock-opname/draft-pengajuan');
+      const soData = soRes.data;
       const stockOpnameMap = new Map();
 
       const cleanText = (str) =>
@@ -931,20 +893,24 @@ function Pengajuan() {
           continue;
         }
 
-        const kebutuhanRaw = row[kebutuhanIdx] !== undefined ? row[kebutuhanIdx] : "";
-        const kebutuhanTotal = parseInt(String(kebutuhanRaw).replace(/[^0-9]/g, ""), 10) || 0;
-
-        console.log("[IMPORT_DEBUG] kebutuhanTotal", {
-          rowIndex: r + 1,
-          rawName,
-          kebutuhanIdx,
-          kebutuhanRaw,
-          kebutuhanTotal,
-        });
-
         // Nilai sisa_stok selalu diambil 100% dari database resmi stock opname
-        const sisaStok = matchedSO.sisa_stok;
-        const jumlahDiajukan = Math.max(kebutuhanTotal - sisaStok, 0);
+        const sisaStok = matchedSO.sisa_stok || 0;
+        let jumlahDiajukan = 0;
+        let kebutuhanTotal = 0;
+
+        const diajukanRaw = diajukanIdx !== -1 && row[diajukanIdx] !== undefined ? row[diajukanIdx] : "";
+        const kebutuhanRaw = kebutuhanIdx !== -1 && row[kebutuhanIdx] !== undefined ? row[kebutuhanIdx] : "";
+
+        if (diajukanRaw !== "") {
+          jumlahDiajukan = parseInt(String(diajukanRaw).replace(/[^0-9]/g, ""), 10) || 0;
+          kebutuhanTotal = jumlahDiajukan + sisaStok;
+        } else if (kebutuhanRaw !== "") {
+          kebutuhanTotal = parseInt(String(kebutuhanRaw).replace(/[^0-9]/g, ""), 10) || 0;
+          jumlahDiajukan = Math.max(kebutuhanTotal - sisaStok, 0);
+        } else {
+          jumlahDiajukan = 0;
+          kebutuhanTotal = sisaStok;
+        }
 
         previewItems.push({
           id: matchedSO.barang_id,
@@ -1088,15 +1054,28 @@ function Pengajuan() {
     });
   };
 
-  // kebutuhan total berubah → jumlah diajukan = kebutuhan - sisa
-  const handleChangeKebutuhan = (id, num) => {
-    const val = Math.max(0, num);
+  // jumlah diajukan berubah → kebutuhan total = jumlah diajukan + sisa
+  const handleChangeJumlahDiajukan = (id, num) => {
     setItems((prev) =>
       prev.map((item) => {
         if (item.id !== id) return item;
-        const sisa = item.sisaStok || 0;
-        const jumlahDiajukan = Math.max(val - sisa, 0);
-        return { ...item, kebutuhanTotal: val, jumlahDiajukan };
+        const sisa = Number(item.sisaStok) || 0;
+        const val = num === "" ? "" : Math.max(0, Number(num));
+        const kebutuhanTotal = (val === "" ? 0 : val) + sisa;
+        return { ...item, jumlahDiajukan: val, kebutuhanTotal };
+      })
+    );
+  };
+
+  // kebutuhan total berubah (kompatibilitas backward)
+  const handleChangeKebutuhan = (id, num) => {
+    const val = num === "" ? "" : Math.max(0, Number(num));
+    setItems((prev) =>
+      prev.map((item) => {
+        if (item.id !== id) return item;
+        const sisa = Number(item.sisaStok) || 0;
+        const diajukan = Math.max((val === "" ? 0 : val) - sisa, 0);
+        return { ...item, kebutuhanTotal: val, jumlahDiajukan: diajukan };
       })
     );
   };
@@ -1117,37 +1096,33 @@ function Pengajuan() {
       setLoadingSubmit(true);
       setUsulanStatus(null);
 
-      const res = await fetch(`${API_BASE}/barang-usulan`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "Authorization": `Bearer ${token}`, },
-        body: JSON.stringify({ nama_barang: usulan.nama, user_id: userId }),
-      });
+      const res = await api.post('/barang-usulan', { nama_barang: usulan.nama, user_id: userId });
+      const data = res.data;
 
-      const data = await res.json();
-
-      if (!res.ok || !data.success) throw new Error(data.message || "Gagal mengirim usulan");
+      if (!data.success) throw new Error(data.message || "Gagal mengirim usulan");
 
       setOpenUsulan(false);          // tutup modal
       setUsulan({ nama: "" });       // reset input
       setUsulanStatus({ type: "success", message: "Usulan barang berhasil dikirim!" });
 
     } catch (err) {
-      setUsulanStatus({ type: "error", message: err.message || "Gagal mengirim usulan" });
+      setUsulanStatus({ type: "error", message: err.response?.data?.message || err.message || "Gagal mengirim usulan" });
     } finally {
       setLoadingSubmit(false);
     }
   };
 
 
-  // sisa stok berubah → jumlah diajukan = kebutuhan - sisa
+  // sisa stok berubah → kebutuhan total = jumlah diajukan + sisa
   const handleChangeSisaStok = (id, num) => {
-    const val = Math.max(0, num);
+    const val = num === "" ? "" : Math.max(0, Number(num));
     setItems((prev) =>
       prev.map((item) => {
         if (item.id !== id) return item;
-        const kebutuhan = item.kebutuhanTotal || 0;
-        const jumlahDiajukan = Math.max(kebutuhan - val, 0);
-        return { ...item, sisaStok: val, jumlahDiajukan };
+        const diajukan = Number(item.jumlahDiajukan) || 0;
+        const sisa = val === "" ? 0 : val;
+        const kebutuhanTotal = diajukan + sisa;
+        return { ...item, sisaStok: val, kebutuhanTotal };
       })
     );
   };
@@ -1172,7 +1147,7 @@ function Pengajuan() {
 
   // total jumlah diajukan
   const totalJumlahDiajukan = items.reduce(
-    (sum, item) => sum + item.jumlahDiajukan,
+    (sum, item) => sum + (Number(item.jumlahDiajukan) || 0),
     0
   );
 
@@ -1221,12 +1196,12 @@ function Pengajuan() {
       return;
     }
 
-    const adaJumlahKosong = items.some(
-      (i) => !i.jumlahDiajukan || i.jumlahDiajukan <= 0
+    const itemKosong = items.find(
+      (i) => i.jumlahDiajukan === "" || i.jumlahDiajukan === null || i.jumlahDiajukan === undefined || Number(i.jumlahDiajukan) <= 0
     );
-    if (adaJumlahKosong) {
+    if (itemKosong) {
       setStep2Error(
-        "Jumlah diajukan harus lebih dari 0. Isi kebutuhan total & sisa stok dengan benar."
+        `Barang "${itemKosong.nama}" memiliki jumlah diajukan yang belum diisi atau 0. Seluruh barang wajib memiliki Jumlah Diajukan > 0.`
       );
       return;
     }
@@ -1268,19 +1243,10 @@ function Pengajuan() {
     };
 
     try {
-      const res = await fetch(`${API_BASE}/pengajuan`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Accept": "application/json",
-          "Authorization": `Bearer ${token}`,
-        },
-        body: JSON.stringify(payload),
-      });
+      const res = await api.post('/pengajuan', payload);
+      const data = res.data;
 
-      const data = await res.json();
-
-      if (!res.ok || data.success === false) {
+      if (data.success === false) {
         let msg = data.message;
         if (data.errors) {
           msg = Object.values(data.errors).flat().join("\n");
@@ -1319,11 +1285,15 @@ function Pengajuan() {
         window.location.href = "/riwayat";
       });
     } catch (err) {
-      console.error("Error jaringan:", err);
+      console.error("Error submit pengajuan:", err);
+      let msg = err.response?.data?.message || "Terjadi kesalahan saat terhubung ke server.";
+      if (err.response?.data?.errors) {
+        msg = Object.values(err.response.data.errors).flat().join("\n");
+      }
       Swal.fire({
         icon: "error",
-        title: "Kesalahan Jaringan",
-        text: "Terjadi kesalahan saat terhubung ke server.",
+        title: "Pengajuan Gagal",
+        text: msg,
         confirmButtonColor: "#ef4444",
       });
     } finally {
@@ -1344,13 +1314,14 @@ function Pengajuan() {
       { label: "Stock Opname Barang", to: "/stock-opname" },
       { label: "Buat Pengajuan Baru", to: "/pengajuan", active: true },
       { label: "Riwayat Pengajuan", to: "/riwayat" },
+      { label: "Data ATK", to: "/data-atk" },
       { label: "Template Dokumen", to: "/template-dokumen" },
       { label: "Support", to: "/support" },
     ];
   }, []);
 
   
-  const [isSidebarOpen, setIsSidebarOpen] = useState(window.innerWidth > 768);
+  const [isSidebarOpen, setIsSidebarOpen] = useState(window.innerWidth > 1024);
 
   return (
     <div className="layout">
@@ -1363,7 +1334,7 @@ function Pengajuan() {
         />
       )}
       <aside className={`sidebar ${isSidebarOpen ? "open" : ""}`}>
-        <SidebarLogo />
+        <SidebarLogo onClose={() => setIsSidebarOpen(false)} />
 
         <nav className="sidebar-menu">
           {sidebarMenus.map((m) => {
@@ -1375,6 +1346,7 @@ function Pengajuan() {
                 className={`menu-item ${isActive ? "active" : ""}`}
                 style={{ cursor: isActive ? "default" : "pointer" }}
                 onClick={() => {
+                  if (window.innerWidth <= 1024) setIsSidebarOpen(false);
                   if (!isActive) navigate(m.to);
                 }}
               >
@@ -1450,7 +1422,7 @@ function Pengajuan() {
                 Kembali ke Dashboard
               </button>
             </div>
-          ) : limitError ? (
+          ) : limitError && !isSuperAdminImpersonating ? (
             // 🚫 SUDAH PERNAH MENGAJUKAN ATAU BELUM STOCK OPNAME
             <div className="card periode-closed-card">
               <div className="card-title">
@@ -1489,7 +1461,8 @@ function Pengajuan() {
                   {getStepperLabel()}
                 </div>
 
-                <div className="stepper">
+                {/* STEPPER DESKTOP */}
+                <div className="stepper desktop-stepper">
                   <div className="step">
                     <div
                       className={`step-circle ${currentStep === 1 ? "active" : ""
@@ -1515,6 +1488,25 @@ function Pengajuan() {
                     >
                       3
                     </div>
+                  </div>
+                </div>
+
+                {/* STEPPER MOBILE (RINGKAS SESUAI UX MOBILE) */}
+                <div className="mobile-stepper">
+                  <div className="mobile-stepper-header">
+                    <span className="mobile-stepper-title">
+                      Langkah {currentStep} dari 3: {
+                        currentStep === 1 ? "Data Pengajuan" :
+                        currentStep === 2 ? "Input Barang" : "Konfirmasi"
+                      }
+                    </span>
+                    <span className="mobile-stepper-pct">{Math.round((currentStep / 3) * 100)}%</span>
+                  </div>
+                  <div className="mobile-stepper-progress">
+                    <div
+                      className="mobile-stepper-bar"
+                      style={{ width: `${(currentStep / 3) * 100}%` }}
+                    />
                   </div>
                 </div>
               </div>
@@ -1656,9 +1648,9 @@ function Pengajuan() {
                 {currentStep === 2 && (
                   <div className="step-pane active">
                     <div className="form-group">
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', marginBottom: '8px' }}>
                         <label style={{ margin: 0 }}>Cari Barang</label>
-                        <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                        <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
                           <button
                             type="button"
                             className="btn"
@@ -1769,9 +1761,9 @@ function Pengajuan() {
                           <tr>
                             <th>Barang</th>
                             <th>Satuan</th>
-                            <th>Kebutuhan Total</th>
-                            <th>Sisa stok saat ini</th>
-                            <th>Jumlah Diajukan</th>
+                            <th style={{ textAlign: "center" }}>Jumlah Diajukan</th>
+                            <th style={{ textAlign: "center" }}>Sisa stok saat ini</th>
+                            <th style={{ textAlign: "center" }}>Kebutuhan Total</th>
                             <th style={{
                               borderBottom: "1px solid #eee", textAlign: "center",
                             }}>Aksi</th>
@@ -1804,23 +1796,51 @@ function Pengajuan() {
                               </td>
                               <td>{item.satuan}</td>
 
-                              <td>
+                              {/* JUMLAH DIAJUKAN (INPUT NUMERIK) */}
+                              <td style={{ textAlign: "center" }}>
                                 <NumericInput
-                                  value={item.kebutuhanTotal}
-                                  onChange={(val) => handleChangeKebutuhan(item.id, val)}
+                                  value={item.jumlahDiajukan}
+                                  onChange={(val) => handleChangeJumlahDiajukan(item.id, val)}
                                   placeholder="0"
+                                  style={{
+                                    width: 85,
+                                    textAlign: "center",
+                                    fontWeight: 600,
+                                    borderColor: (item.jumlahDiajukan === "" || Number(item.jumlahDiajukan) <= 0) ? "#ef4444" : undefined
+                                  }}
                                 />
                               </td>
 
-                              <td>
+                              {/* SISA STOK SAAT INI */}
+                              <td style={{ textAlign: "center" }}>
                                 <NumericInput
                                   value={item.sisaStok}
                                   onChange={(val) => handleChangeSisaStok(item.id, val)}
                                   placeholder="0"
+                                  style={{ width: 85, textAlign: "center" }}
                                 />
                               </td>
 
-                              <td>{item.jumlahDiajukan}</td>
+                              {/* KEBUTUHAN TOTAL (READ-ONLY AUTO-CALCULATE) */}
+                              <td style={{ textAlign: "center" }}>
+                                <div
+                                  title="Read-only auto-calculate: Jumlah Diajukan + Sisa Stok"
+                                  style={{
+                                    display: "inline-block",
+                                    minWidth: 70,
+                                    padding: "6px 12px",
+                                    backgroundColor: "#f3f4f6",
+                                    border: "1px solid #e5e7eb",
+                                    borderRadius: 6,
+                                    color: "#374151",
+                                    fontWeight: 700,
+                                    fontSize: 13,
+                                    userSelect: "none"
+                                  }}
+                                >
+                                  {(Number(item.jumlahDiajukan) || 0) + (Number(item.sisaStok) || 0)}
+                                </div>
+                              </td>
 
                               <td>
                                 {confirmId === item.id ? (
@@ -2206,9 +2226,9 @@ function Pengajuan() {
                       <th style={{ width: 50 }}>No</th>
                       <th>Nama Barang</th>
                       <th>Satuan</th>
-                      <th style={{ textAlign: "center" }}>Kebutuhan Total</th>
+                      <th style={{ textAlign: "center" }}>Jumlah Diajukan</th>
                       <th style={{ textAlign: "center" }}>Sisa Stok</th>
-                       <th style={{ textAlign: "center" }}>Jumlah Diajukan</th>
+                      <th style={{ textAlign: "center" }}>Kebutuhan Total</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -2217,20 +2237,25 @@ function Pengajuan() {
                         <td className="detail-td-no">{idx + 1}</td>
                         <td className="detail-td-nama">{item.nama}</td>
                         <td>{item.satuan}</td>
-                        <td className="detail-td-qty">{item.kebutuhanTotal}</td>
-                        <td className="detail-td-qty">{item.sisaStok}</td>
-                        <td className="detail-td-qty" style={{ fontWeight: 700, color: item.jumlahDiajukan > 0 ? "#16a34a" : "#6b7280" }}>
+                        <td className="detail-td-qty" style={{ fontWeight: 700, color: (Number(item.jumlahDiajukan) || 0) > 0 ? "#16a34a" : "#6b7280" }}>
                           {item.jumlahDiajukan}
+                        </td>
+                        <td className="detail-td-qty">{item.sisaStok}</td>
+                        <td className="detail-td-qty" style={{ color: "#4b5563", fontWeight: 600 }}>
+                          {item.kebutuhanTotal ?? ((Number(item.jumlahDiajukan) || 0) + (Number(item.sisaStok) || 0))}
                         </td>
                       </tr>
                     ))}
                   </tbody>
                   <tfoot>
                     <tr>
-                      <td colSpan="4" className="detail-footer-label">Total</td>
+                      <td colSpan="3" className="detail-footer-label">Total</td>
+                      <td className="detail-footer-qty" style={{ textAlign: "center", fontWeight: 700, color: "#16a34a" }}>
+                        {importPreviewData.reduce((sum, i) => sum + (Number(i.jumlahDiajukan) || 0), 0)}
+                      </td>
                       <td></td>
-                      <td className="detail-footer-qty" style={{ textAlign: "center", fontWeight: 700 }}>
-                        {importPreviewData.reduce((sum, i) => sum + i.jumlahDiajukan, 0)}
+                      <td className="detail-footer-qty" style={{ textAlign: "center", fontWeight: 700, color: "#374151" }}>
+                        {importPreviewData.reduce((sum, i) => sum + (Number(i.kebutuhanTotal) || 0), 0)}
                       </td>
                     </tr>
                   </tfoot>

@@ -1,14 +1,15 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { FaEye, FaEyeSlash } from "react-icons/fa";
 import { useNavigate } from "react-router-dom";
 import "../css/Login.css";
+import { saveAuthSession } from "../utils/auth";
 
 import logoFull from "./LogoYarsiFull.png";
 import atk from "../gambar/Logo.png";
 
 function Login({ onClose }) {
   const [ingatSaya, setIngatSaya] = useState(false);
-  const [username, setUsername] = useState(""); // 👈 Ganti email jadi username
+  const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -16,6 +17,14 @@ function Login({ onClose }) {
   const [successMsg, setSuccessMsg] = useState("");
 
   const navigate = useNavigate();
+
+  useEffect(() => {
+    const savedUsername = localStorage.getItem("remembered_username");
+    if (savedUsername) {
+      setUsername(savedUsername);
+      setIngatSaya(true);
+    }
+  }, []);
 
   const handleLogin = async (e) => {
     e.preventDefault();
@@ -30,8 +39,11 @@ function Login({ onClose }) {
           "Content-Type": "application/json",
           "Accept": "application/json",
         },
-        // 👈 Payload sekarang mengirim 'email' tapi isinya adalah username (untuk cocok dengan Controller Laravel)
-        body: JSON.stringify({ email: username, password }), 
+        body: JSON.stringify({ 
+          email: username, 
+          password,
+          remember: ingatSaya,
+        }), 
       });
 
       const data = await res.json();
@@ -42,9 +54,14 @@ function Login({ onClose }) {
         return;
       }
 
-      // SIMPAN TOKEN & USER
-      localStorage.setItem("token", data.token);
-      localStorage.setItem("user", JSON.stringify(data.user));
+      // SIMPAN TOKEN & USER (Sesuai kondisi Ingat Saya)
+      saveAuthSession(data.token, data.user, Boolean(ingatSaya));
+
+      if (ingatSaya) {
+        localStorage.setItem("remembered_username", username);
+      } else {
+        localStorage.removeItem("remembered_username");
+      }
 
       setSuccessMsg("Login berhasil! Mengalihkan halaman...");
 

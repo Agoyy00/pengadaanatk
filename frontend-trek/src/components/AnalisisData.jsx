@@ -1,13 +1,9 @@
 import React, { useEffect, useState } from "react";
 import "../css/analisis.css";
 
-const API_BASE = import.meta.env.VITE_API_BASE;
-const token = localStorage.getItem("token");
-
+const API_BASE = import.meta.env.VITE_API_BASE || "http://localhost:8000/api";
 
 export default function AnalisisData({ open, onClose }) {
-  if (!open) return null;
-
   // =====================
   // STATE
   // =====================
@@ -107,6 +103,8 @@ export default function AnalisisData({ open, onClose }) {
   // =====================
   // RENDER PANEL
   // =====================
+  if (!open) return null;
+
   return (
     <div className="analisis-overlay">
       <div className="analisis-panel">

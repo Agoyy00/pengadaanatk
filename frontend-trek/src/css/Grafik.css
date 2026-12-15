@@ -113,22 +113,6 @@ p {
 /* =====================
    RESPONSIVE
 ===================== */
-@media (max-width: 900px) {
-  .sidebar {
-    display: none;
-  }
-
-  .main {
-    padding: 20px;
-  }
-
-  .topbar {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 10px;
-  }
-}
-
 /* Tablet */
 @media (max-width: 900px) {
 

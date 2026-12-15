@@ -401,21 +401,25 @@ export default function TambahUser() {
   // SIDEBAR
   // ========================================
   const sidebarMenus = useMemo(() => {
-    return [
-      { label: "Dashboard Super Admin", to: "/dashboardsuperadmin" },
-      { label: "Monitoring Admin & User", to: "/superadmin/monitoring" },
-      { label: "Grafik Barang", to: "/superadmin/grafik-barang" },
-      { label: "Grafik Belanja", to: "/superadmin/grafik-belanja" },
-      { label: "Approval Pengajuan", to: "/approval" },
-      { label: "Tambah & Kelola User", to: "/tambahuser", active: true },
-      { label: "Atur Periode", to: "/periode" },
-      { label: "Daftar Barang ATK", to: "/superadmin/daftar-barang" },
-      { label: "Stock Opname Barang", to: "/stock-opname" },
-      { label: "Support", to: "/support" },
-    ];
+     return [
+        { label: "Dashboard Super Admin", to: "/dashboardsuperadmin",},
+        { label: "Monitoring Admin & User", to: "/superadmin/monitoring" },
+        { label: "Data ATK User", to: "/superadmin/data-atk-user" },
+        { label: "Master Data", to: "/superadmin/master-data" },
+        { label: "Data Barang", to: "/superadmin/data-barang" },
+        { label: "Grafik Belanja", to: "/superadmin/grafik-belanja" },
+        { label: "Approval Pengajuan", to: "/approval" },
+        { label: "Klaim Barang User", to: "/klaim-barang" },
+        { label: "Monitoring Stok Real", to: "/monitoring-stok-real" },
+        { label: "Tambah & Kelola User", to: "/tambahuser", active: true },
+        { label: "Atur Periode", to: "/periode" },
+        { label: "Daftar Barang ATK", to: "/superadmin/daftar-barang" },
+        { label: "Stock Opname Barang", to: "/stock-opname" },
+        { label: "Support", to: "/support" },
+      ];
   }, []);
 
-  const [isSidebarOpen, setIsSidebarOpen] = useState(window.innerWidth > 768);
+  const [isSidebarOpen, setIsSidebarOpen] = useState(window.innerWidth > 1024);
 
   // ========================================
   // RENDER
@@ -429,7 +433,7 @@ export default function TambahUser() {
         <div className="sidebar-overlay open" onClick={() => setIsSidebarOpen(false)} />
       )}
       <aside className={`sidebar ${isSidebarOpen ? "open" : ""}`}>
-        <SidebarLogo />
+        <SidebarLogo onClose={() => setIsSidebarOpen(false)} />
         <nav className="sidebar-menu">
           {sidebarMenus.map((m) => {
             const isActive = location.pathname === m.to;
@@ -439,7 +443,10 @@ export default function TambahUser() {
                 key={m.label}
                 className={`menu-item ${isActive ? "active" : ""}`}
                 style={{ cursor: isActive ? "default" : "pointer" }}
-                onClick={() => { if (!isActive) navigate(m.to); }}
+                onClick={() => {
+                  if (window.innerWidth <= 1024) setIsSidebarOpen(false);
+                  if (!isActive) navigate(m.to);
+                }}
               >
                 {m.label}
                 {isSupport && supportUnreadCount > 0 && (
@@ -718,9 +725,7 @@ export default function TambahUser() {
                       Menyimpan...
                     </>
                   ) : (
-                    <>
-                      <FaUserPlus /> Simpan User
-                    </>
+                    "Simpan User"
                   )}
                 </button>
 
@@ -738,7 +743,7 @@ export default function TambahUser() {
                     alignItems: "center",
                     gap: 8
                   }}>
-                    <span>✅</span> {message}
+                    {message}
                   </div>
                 )}
                 {errorMsg && (
@@ -766,7 +771,6 @@ export default function TambahUser() {
             <div className="user-card-header">
               <div className="user-card-title-group">
                 <div className="user-card-title">
-                  <FaUsers style={{ color: "#005826" }} />
                   <span>Daftar Pengguna Sistem</span>
                   <span className="user-count-badge">
                     {filteredUsers.length} User

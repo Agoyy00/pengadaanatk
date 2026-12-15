@@ -21,13 +21,14 @@ export default function UserSupport() {
   const { unreadCount: announcementUnreadCount, refreshUnread } = useAnnouncementUnread();
   const totalUnreadCount = (supportUnreadCount || 0) + (announcementUnreadCount || 0);
 
-  const [isSidebarOpen, setIsSidebarOpen] = useState(window.innerWidth > 768);
+  const [isSidebarOpen, setIsSidebarOpen] = useState(window.innerWidth > 1024);
 
   const sidebarMenus = [
     { label: "Dashboard User", to: "/dashboarduser" },
     { label: "Stock Opname Barang", to: "/stock-opname" },
     { label: "Buat Pengajuan Baru", to: "/pengajuan" },
     { label: "Riwayat Pengajuan", to: "/riwayat" },
+    { label: "Data ATK", to: "/data-atk" },
     { label: "Template Dokumen", to: "/template-dokumen" },
     { label: "Support", to: "/support", active: true },
   ];
@@ -51,7 +52,7 @@ export default function UserSupport() {
         <div className="sidebar-overlay open" onClick={() => setIsSidebarOpen(false)} />
       )}
       <aside className={`sidebar ${isSidebarOpen ? "open" : ""}`}>
-        <SidebarLogo />
+        <SidebarLogo onClose={() => setIsSidebarOpen(false)} />
         <nav className="sidebar-menu">
           {sidebarMenus.map((m) => {
             const isActive = m.active || location.pathname === m.to;
@@ -62,6 +63,7 @@ export default function UserSupport() {
                 className={`menu-item ${isActive ? "active" : ""}`}
                 style={{ cursor: isActive ? "default" : "pointer" }}
                 onClick={() => {
+                  if (window.innerWidth <= 1024) setIsSidebarOpen(false);
                   if (!isActive) navigate(m.to);
                 }}
               >

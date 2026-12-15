@@ -2,9 +2,9 @@ import React, { useState } from "react";
 import "../css/DetailVerifikasi.css"; 
 
 const API_BASE = import.meta.env.VITE_API_BASE;
-const token = localStorage.getItem("token");
 
 export default function DetailVerifikasi({ pengajuan, onClose, onSuccess }) {
+  const token = localStorage.getItem("token");
   const [processing, setProcessing] = useState(false);
   const [catatanAdmin, setCatatanAdmin] = useState("");
 

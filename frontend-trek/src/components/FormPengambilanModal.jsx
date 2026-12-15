@@ -339,17 +339,27 @@ export default function FormPengambilanModal({ isOpen, onClose, pengajuan, onSuc
           <button
             onClick={onClose}
             style={{
-              background: "rgba(255,255,255,0.2)",
+              background: "#fee2e2",
               border: "none",
-              color: "#fff",
+              color: "#dc2626",
               borderRadius: "50%",
               width: "32px",
               height: "32px",
               cursor: "pointer",
               fontSize: "16px",
+              fontWeight: "bold",
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
+              transition: "all 0.15s ease",
+            }}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.backgroundColor = "#ef4444";
+              e.currentTarget.style.color = "#ffffff";
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.backgroundColor = "#fee2e2";
+              e.currentTarget.style.color = "#dc2626";
             }}
           >
             ✕

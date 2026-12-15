@@ -26,7 +26,7 @@ class PengajuanPdfSuperadminController extends Controller
         }
 
         // STATUS
-        if (!in_array($pengajuan->status, ['disetujui', 'ditolak_admin'])) {
+        if (!in_array(strtolower($pengajuan->status), ['disetujui', 'approved', 'selesai', 'ditolak_admin'])) {
             return response()->json([
                 'message' => 'PDF hanya tersedia setelah approval superadmin',
                 'status'  => $pengajuan->status,

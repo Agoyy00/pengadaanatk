@@ -9,34 +9,23 @@ use App\Models\SupportTicketReply;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\Log;
 
 class SupportTicketController extends Controller
 {
     /**
      * GET /api/support-tickets
-     * List tickets based on active role & target role
+     * List tickets based on authenticated role
      */
     public function index(Request $request)
     {
         $user = Auth::user();
-        $activeRole = strtolower($request->header('X-Active-Role', ''));
-
-        if (! $activeRole) {
-            if ($user->isSuperAdmin()) {
-                $activeRole = 'superadmin';
-            } elseif ($user->isAdmin()) {
-                $activeRole = 'admin';
-            } else {
-                $activeRole = 'user';
-            }
-        }
+        $isAdmin = $user->isAdmin() || $user->isSuperAdmin();
 
         $query = SupportTicket::with(['user', 'replies.user'])
             ->orderBy('created_at', 'desc');
 
-        if ($activeRole === 'superadmin' || $activeRole === 'admin') {
-            // Admin and Superadmin see all tickets
-        } else {
+        if (! $isAdmin) {
             $query->where('user_id', $user->id);
         }
 
@@ -67,7 +56,7 @@ class SupportTicketController extends Controller
             'subject' => 'required|string|max:255',
             'priority' => 'required|in:low,medium,high',
             'message' => 'nullable|string',
-            'attachment' => 'nullable|file|mimes:jpeg,jpg,png,webp|max:2048',
+            'attachment' => 'nullable|file|mimes:jpeg,jpg,png,webp|mimetypes:image/jpeg,image/png,image/webp|max:2048',
         ]);
 
         if (empty($validated['message']) && !$request->hasFile('attachment')) {
@@ -99,19 +88,25 @@ class SupportTicketController extends Controller
         ]);
 
         // Untuk tiket baru: notifikasi ke semua admin (role_id 1 dan 2)
-        $targetUsers = \App\Models\User::whereIn('role_id', [1, 2])
-            ->where('id', '!=', Auth::id())
-            ->get();
+        try {
+            $targetUsers = \App\Models\User::whereIn('role_id', [1, 2])
+                ->where('id', '!=', Auth::id())
+                ->get();
 
-        foreach ($targetUsers as $targetUser) {
-            Notification::create([
-                'user_id' => $targetUser->id,
-                'ticket_id' => $ticket->id,
-                'title' => 'Tiket Support Baru',
-                'message' => "User {$ticket->user->name} membuat tiket support baru: '{$ticket->subject}'.",
-                'pengajuan_id' => null,
-                'is_read' => false,
-            ]);
+            foreach ($targetUsers as $targetUser) {
+                if (!empty($targetUser->id)) {
+                    Notification::create([
+                        'user_id'      => $targetUser->id,
+                        'ticket_id'    => $ticket->id,
+                        'title'        => 'Tiket Support Baru',
+                        'message'      => "User {$ticket->user->name} membuat tiket support baru: '{$ticket->subject}'.",
+                        'pengajuan_id' => null,
+                        'is_read'      => false,
+                    ]);
+                }
+            }
+        } catch (\Throwable $e) {
+            Log::error('Failed to create new ticket notification: ' . $e->getMessage());
         }
 
         return response()->json([
@@ -132,13 +127,6 @@ class SupportTicketController extends Controller
 
         if (! $user->isAdmin() && ! $user->isSuperAdmin() && $ticket->user_id !== $user->id) {
             return response()->json(['success' => false, 'message' => 'Unauthorized'], 403);
-        }
-
-        $activeRole = strtolower($request->header('X-Active-Role', ''));
-        $isViewingAsAdmin = $activeRole === 'admin' || $activeRole === 'superadmin';
-
-        if (! $isViewingAsAdmin && ! $request->hasHeader('X-Active-Role')) {
-            $isViewingAsAdmin = $user->isAdmin() || $user->isSuperAdmin();
         }
 
         // Auto mark unread notifications for this ticket & user as read when opening
@@ -203,16 +191,22 @@ class SupportTicketController extends Controller
             ];
 
             // Notifikasi ke semua partisipan tiket kecuali yang update
-            $participantIds = $this->getTicketParticipantIds($ticket, $user->id);
-            foreach ($participantIds as $participantId) {
-                Notification::create([
-                    'user_id' => $participantId,
-                    'ticket_id' => $ticket->id,
-                    'title' => 'Status Tiket Support Diperbarui',
-                    'message' => "Tiket '{$ticket->subject}' telah diubah ke status: ".($statusLabels[$validated['status']] ?? $validated['status']),
-                    'pengajuan_id' => null,
-                    'is_read' => false,
-                ]);
+            try {
+                $participantIds = $this->getTicketParticipantIds($ticket, $user->id);
+                foreach ($participantIds as $participantId) {
+                    if (!empty($participantId)) {
+                        Notification::create([
+                            'user_id'      => (int) $participantId,
+                            'ticket_id'    => $ticket->id,
+                            'title'        => 'Status Tiket Support Diperbarui',
+                            'message'      => "Tiket '{$ticket->subject}' telah diubah ke status: ".($statusLabels[$validated['status']] ?? $validated['status']),
+                            'pengajuan_id' => null,
+                            'is_read'      => false,
+                        ]);
+                    }
+                }
+            } catch (\Throwable $e) {
+                Log::error('Failed to create ticket status update notification: ' . $e->getMessage());
             }
         }
 
@@ -239,19 +233,14 @@ class SupportTicketController extends Controller
 
         $validated = $request->validate([
             'message' => 'nullable|string',
-            'attachment' => 'nullable|file|mimes:jpeg,jpg,png,webp|max:2048',
+            'attachment' => 'nullable|file|mimes:jpeg,jpg,png,webp|mimetypes:image/jpeg,image/png,image/webp|max:2048',
         ]);
 
         if (empty($validated['message']) && !$request->hasFile('attachment')) {
             return response()->json(['success' => false, 'message' => 'Pesan atau gambar harus diisi.'], 400);
         }
 
-        $activeRole = strtolower($request->header('X-Active-Role', ''));
-        $isViewingAsAdmin = $activeRole === 'admin' || $activeRole === 'superadmin';
-
-        if (! $isViewingAsAdmin && ! $request->hasHeader('X-Active-Role')) {
-            $isViewingAsAdmin = $user->isAdmin() || $user->isSuperAdmin();
-        }
+        $isViewingAsAdmin = $user->isAdmin() || $user->isSuperAdmin();
 
         $attachmentUrl = null;
         if ($request->hasFile('attachment')) {
@@ -281,26 +270,29 @@ class SupportTicketController extends Controller
         }
 
         // Kirim notifikasi ke SEMUA partisipan tiket KECUALI pengirim
-        // Partisipan = pembuat tiket + semua user yang pernah reply
+        // Partisipan = pembuat tiket + semua user yang pernah reply + admin
         $participantIds = $this->getTicketParticipantIds($ticket, $user->id);
 
-        $notifTitle = $isViewingAsAdmin
-            ? 'Balasan Baru di Tiket Support'
-            : 'Balasan Baru di Tiket Support';
-
+        $notifTitle = 'Balasan Baru di Tiket Support';
         $notifMessage = $isViewingAsAdmin
             ? "Ada balasan baru dari tim support untuk tiket '{$ticket->subject}'."
             : "User {$user->name} mengirim balasan baru pada tiket '{$ticket->subject}'.";
 
-        foreach ($participantIds as $participantId) {
-            Notification::create([
-                'user_id' => $participantId,
-                'ticket_id' => $ticket->id,
-                'title' => $notifTitle,
-                'message' => $notifMessage,
-                'pengajuan_id' => null,
-                'is_read' => false,
-            ]);
+        try {
+            foreach ($participantIds as $participantId) {
+                if (!empty($participantId)) {
+                    Notification::create([
+                        'user_id'      => (int) $participantId,
+                        'ticket_id'    => $ticket->id,
+                        'title'        => $notifTitle,
+                        'message'      => $notifMessage,
+                        'pengajuan_id' => null,
+                        'is_read'      => false,
+                    ]);
+                }
+            }
+        } catch (\Throwable $e) {
+            Log::error('Failed to create ticket reply notifications: ' . $e->getMessage());
         }
 
         return response()->json([
@@ -316,23 +308,31 @@ class SupportTicketController extends Controller
      */
     private function getTicketParticipantIds(SupportTicket $ticket, int $excludeUserId): array
     {
-        // Ambil pembuat tiket
-        $participantIds = collect([$ticket->user_id]);
+        $participantIds = collect();
 
-        // Ambil semua user_id yang pernah reply di tiket ini
+        // 1. Ambil pembuat tiket jika valid
+        if (!empty($ticket->user_id)) {
+            $participantIds->push((int) $ticket->user_id);
+        }
+
+        // 2. Ambil semua user_id yang pernah reply di tiket ini (tidak null)
         $replyUserIds = SupportTicketReply::where('ticket_id', $ticket->id)
-            ->pluck('user_id');
+            ->whereNotNull('user_id')
+            ->pluck('user_id')
+            ->map(fn($id) => (int) $id);
 
         $participantIds = $participantIds->merge($replyUserIds);
 
-        // Tambahkan semua admin dan superadmin ke daftar partisipan yang diberitahu
-        $targetRoleUserIds = \App\Models\User::whereIn('role_id', [1, 2])->pluck('id');
+        // 3. Tambahkan semua admin dan superadmin
+        $targetRoleUserIds = \App\Models\User::whereIn('role_id', [1, 2])
+            ->whereNotNull('id')
+            ->pluck('id')
+            ->map(fn($id) => (int) $id);
 
         $participantIds = $participantIds->merge($targetRoleUserIds)
+            ->filter(fn($id) => !empty($id) && (int)$id > 0)
             ->unique()
-            ->reject(function ($id) use ($excludeUserId) {
-                return (int) $id === (int) $excludeUserId;
-            })
+            ->reject(fn($id) => (int) $id === (int) $excludeUserId)
             ->values()
             ->toArray();
 

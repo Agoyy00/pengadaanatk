@@ -23,6 +23,16 @@ class PengajuanItem extends Model
         'catatan_revisi',
         'kebutuhan_total_admin',
         'sisa_stok_admin',
+
+        // 🔽 kolom klaim parsial
+        'is_claimed',
+        'claimed_at',
+        'claimed_by',
+    ];
+
+    protected $casts = [
+        'is_claimed' => 'boolean',
+        'claimed_at' => 'datetime',
     ];
 
     public function pengajuan()
@@ -33,5 +43,10 @@ class PengajuanItem extends Model
     public function barang()
     {
         return $this->belongsTo(Barang::class);
+    }
+
+    public function claimedBy()
+    {
+        return $this->belongsTo(User::class, 'claimed_by');
     }
 }

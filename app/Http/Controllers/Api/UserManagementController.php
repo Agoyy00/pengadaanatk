@@ -78,31 +78,28 @@ class UserManagementController extends Controller
             $ldap_found = false;
 
             try {
-                $ds = @ldap_connect('pdc.yarsi.ac.id', 389);
-                if ($ds) {
-                    ldap_set_option($ds, LDAP_OPT_PROTOCOL_VERSION, 3);
-                    ldap_set_option($ds, LDAP_OPT_REFERRALS, 0);
-                    ldap_set_option($ds, LDAP_OPT_NETWORK_TIMEOUT, 3);
+                if (function_exists('ldap_connect')) {
+                    $ds = @ldap_connect('pdc.yarsi.ac.id', 389);
+                    if ($ds) {
+                        ldap_set_option($ds, LDAP_OPT_PROTOCOL_VERSION, 3);
+                        ldap_set_option($ds, LDAP_OPT_REFERRALS, 0);
+                        ldap_set_option($ds, LDAP_OPT_NETWORK_TIMEOUT, 3);
 
-                    if (@ldap_bind($ds)) {
-                        $filter = "(uid=$username)";
-                        $search = @ldap_search($ds, 'dc=yarsi,dc=ac,dc=id', $filter);
-                        $info = @ldap_get_entries($ds, $search);
+                        if (@ldap_bind($ds)) {
+                            $filter = "(uid=$username)";
+                            $search = @ldap_search($ds, 'dc=yarsi,dc=ac,dc=id', $filter);
+                            $info = @ldap_get_entries($ds, $search);
 
-                        if ($info && $info['count'] > 0) {
-                            $ldap_found = true;
-                            $displayName = $info[0]['displayname'][0] ?? $displayName;
+                            if ($info && $info['count'] > 0) {
+                                $ldap_found = true;
+                                $displayName = $info[0]['displayname'][0] ?? $displayName;
+                            }
                         }
+                        ldap_close($ds);
                     }
-                    ldap_close($ds);
                 }
-            } catch (\Exception $e) {
+            } catch (\Throwable $e) {
                 $ldap_found = false;
-            }
-
-            // --- JALUR BYPASS KHUSUS AKUN KAMU ---
-            if ($username === 'yoga.pandu') {
-                $ldap_found = true;
             }
 
             if (!$ldap_found) {
@@ -118,7 +115,7 @@ class UserManagementController extends Controller
             'name'     => $displayName,
             'email'    => $finalEmail,
             'role_id'  => $request->role === 'superadmin' ? 1 : ($request->role === 'admin' ? 2 : 3),
-            'password' => bcrypt('Password123!'),
+            'password' => bcrypt(\Illuminate\Support\Str::random(32)),
             'is_ldap'  => 1
         ]);
 
@@ -159,6 +156,46 @@ class UserManagementController extends Controller
             'success' => true,
             'message' => 'Unit user berhasil direset.',
             'user' => $user,
+        ]);
+    }
+
+    /**
+     * PUT/PATCH /api/users/{user}
+     * Super Admin mengubah data user (nama, role, unit)
+     */
+    public function update(Request $request, User $user)
+    {
+        $validated = $request->validate([
+            'name'    => 'nullable|string|max:255',
+            'role'    => 'nullable|string|in:superadmin,admin,user',
+            'role_id' => 'nullable|integer|in:1,2,3',
+            'unit'    => 'nullable|string|max:255',
+        ]);
+
+        if ($request->filled('name')) {
+            $user->name = trim($validated['name']);
+        }
+
+        if ($request->filled('role')) {
+            $user->role_id = match (strtolower($validated['role'])) {
+                'superadmin' => 1,
+                'admin'      => 2,
+                default      => 3,
+            };
+        } elseif ($request->filled('role_id')) {
+            $user->role_id = (int) $validated['role_id'];
+        }
+
+        if ($request->has('unit')) {
+            $user->unit = $validated['unit'];
+        }
+
+        $user->save();
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Data user berhasil diperbarui.',
+            'user'    => $user->load('role'),
         ]);
     }
 }

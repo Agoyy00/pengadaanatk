@@ -45,8 +45,88 @@ body{
   color: #ffffff;
 }
 
+/* ===== LANDING NAVBAR ===== */
+.landing-navbar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  padding: 0 40px;
+  height: 76px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  z-index: 1000;
+  box-sizing: border-box;
+  background: rgba(0, 88, 38, 0.88);
+  backdrop-filter: blur(20px) saturate(160%);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.35);
+}
+
+.landing-navbar-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.landing-navbar-logo {
+  width: 42px;
+  height: 42px;
+  object-fit: contain;
+  flex-shrink: 0;
+  filter: brightness(0) invert(1) sepia(0) saturate(100);
+}
+
+.landing-navbar-title {
+  font-family: 'Outfit', 'Plus Jakarta Sans', sans-serif;
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: 4px;
+  color: #FFFFFF;
+  text-transform: uppercase;
+  line-height: 1;
+  background: linear-gradient(180deg, #FFFFFF 0%, #E2E8F0 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 4px 10px rgba(0,0,0,0.5));
+}
+
+.landing-navbar-sub {
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 2.2px;
+  color: #94A3B8;
+  text-transform: uppercase;
+  margin-top: 4px;
+  opacity: 0.9;
+}
+
+@media (max-width: 768px) {
+  .landing-navbar {
+    padding: 0 16px;
+    height: 62px;
+  }
+  .landing-navbar-logo {
+    width: 32px;
+    height: 32px;
+  }
+  .landing-navbar-title {
+    font-size: 18px;
+    letter-spacing: 2.5px;
+  }
+  .landing-navbar-sub {
+    font-size: 8px;
+    letter-spacing: 1.5px;
+    margin-top: 2px;
+  }
+}
+
 .landing {
-  height: 100vh;
+  min-height: 100vh;
+  height: 100%;
   background-size: cover;
   background-position: center;
   background-repeat: no-repeat;
@@ -56,31 +136,37 @@ body{
 .landing-overlay {
   position: absolute;
   inset: 0;
-  background: rgba(0, 0, 0, 0.35);
+  background: rgba(0, 0, 0, 0.38);
   display: flex;
   align-items: center;
   justify-content: center;
+  padding: 85px 16px 24px 16px;
+  box-sizing: border-box;
 }
 
 .landing-content {
   text-align: center;
   color: #ffffff;
-  max-width: 720px;
+  max-width: 680px;
+  width: 100%;
   padding: 24px;
   animation: fadeUp 1.2s ease-out;
+  box-sizing: border-box;
 }
 
 .landing-content h1 {
-  font-size: 44px;
-  font-weight: 700;
-  margin-top: 6px;
-  margin-bottom: 10px;
-  letter-spacing: 0.6px;
+  font-family: 'Outfit', 'Plus Jakarta Sans', sans-serif;
+  font-size: 40px;
+  font-weight: 800;
+  margin-top: 10px;
+  margin-bottom: 8px;
+  letter-spacing: 0.4px;
+  line-height: 1.2;
   text-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
 }
 
 .landing-content p {
-  font-size: 20px;
+  font-size: 18px;
   font-weight: 500;
   margin-bottom: 6px;
   opacity: 0.95;
@@ -91,6 +177,8 @@ body{
 .landing-content span {
   font-size: 15px;
   opacity: 0.85;
+  line-height: 1.5;
+  display: inline-block;
   text-shadow: 0 4px 10px rgba(0, 0, 0, 0.35);
 }
 
@@ -105,10 +193,10 @@ body{
 /* glass card */
 .glass {
   background: rgba(255, 255, 255, 0.08);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  border-radius: 16px;
-  padding: 36px 44px;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-radius: 20px;
+  padding: 36px 40px;
   border: 1px solid rgba(255, 255, 255, 0.18);
   box-shadow:
     0 20px 40px rgba(0, 0, 0, 0.35),
@@ -129,7 +217,7 @@ body{
   width: 60px;
   height: 2px;
   background: rgba(255, 255, 255, 0.6);
-  margin: 24px auto;
+  margin: 20px auto;
   border-radius: 2px;
 }
 
@@ -137,8 +225,9 @@ body{
   background: rgba(255, 255, 255, 0.15);
   border: 1px solid rgba(255, 255, 255, 0.35);
   color: #fff;
-  padding: 12px 28px;
+  padding: 12px 32px;
   font-size: 14px;
+  font-weight: 700;
   border-radius: 999px;
   cursor: pointer;
   backdrop-filter: blur(6px);
@@ -166,16 +255,47 @@ body{
 
 /* responsive */
 @media (max-width: 768px) {
+  .landing-content {
+    padding: 12px;
+  }
+
+  .glass {
+    padding: 24px 18px;
+    border-radius: 16px;
+  }
+
   .landing-content h1 {
-    font-size: 30px;
+    font-size: 26px;
+    margin-top: 8px;
   }
 
   .landing-content p {
-    font-size: 16px;
+    font-size: 15px;
   }
 
   .landing-content span {
-    font-size: 14px;
+    font-size: 13px;
+    line-height: 1.4;
+  }
+
+  .landing-divider {
+    margin: 16px auto;
+  }
+
+  .landing-btn {
+    padding: 11px 28px;
+    font-size: 13.5px;
+    width: 100%;
+    max-width: 200px;
+  }
+}
+
+@media (max-width: 480px) {
+  .landing-content h1 {
+    font-size: 22px;
+  }
+  .glass {
+    padding: 20px 14px;
   }
 }
 
@@ -229,6 +349,28 @@ body{
 @keyframes slideUpToast {
   from { opacity: 0; transform: translateY(20px) scale(0.96); }
   to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@media (max-width: 768px) {
+  .periode-toast-container {
+    bottom: 12px;
+    right: 12px;
+    left: 12px;
+    max-width: 100%;
+    width: auto;
+  }
+  .periode-toast {
+    width: 100%;
+    padding: 12px 14px;
+    border-radius: 12px;
+  }
+  .periode-toast-title {
+    font-size: 14px;
+  }
+  .periode-toast-text {
+    font-size: 12.5px;
+    line-height: 18px;
+  }
 }
 
 /* Logo Full YARSI di Topbar Dashboard */

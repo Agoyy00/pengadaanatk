@@ -516,7 +516,7 @@ export default function OpenTicket() {
         onSubmit={handleSubmit}
         style={{
           background: "#ffffff",
-          padding: "36px",
+          padding: "clamp(16px, 4vw, 36px)",
           borderRadius: 20,
           border: "1px solid rgba(226, 232, 240, 0.9)",
           boxShadow: "0 20px 30px -10px rgba(15, 23, 42, 0.04), 0 8px 10px -6px rgba(15, 23, 42, 0.02)",
