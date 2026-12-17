@@ -97,6 +97,9 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/approval', [PengajuanController::class, 'approvalList']);
         Route::patch('/approval/{pengajuan}', [PengajuanController::class, 'approveBySuperAdmin']);
 
+        // Stock Opname Approval Per Unit (Superadmin Only)
+        Route::post('/stock-opname/approve-unit', [StockOpnameController::class, 'approveUnit']);
+
         // Superadmin Dashboard & PDF
         Route::prefix('superadmin')->group(function () {
             Route::get('/dashboard-summary', [DashboardSuperadminController::class, 'summary']);
@@ -245,6 +248,7 @@ Route::middleware('auth:sanctum')->group(function () {
 
     // Stock Opname
     Route::get('/stock-opname', [StockOpnameController::class, 'index']);
+    Route::get('/stock-opname/export', [StockOpnameController::class, 'export']);
     Route::get('/stock-opname/draft-pengajuan', [StockOpnameController::class, 'draftPengajuan']);
     Route::post('/stock-opname', [StockOpnameController::class, 'store']);
     Route::post('/stock-opname/bulk', [StockOpnameController::class, 'bulkStore']);

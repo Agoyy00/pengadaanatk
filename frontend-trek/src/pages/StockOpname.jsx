@@ -3,6 +3,7 @@ import React, { useState, useEffect, useMemo, useRef } from "react";
 
 
 import { useNavigate, useLocation } from "react-router-dom";
+import { FaDownload } from "react-icons/fa";
 import Swal from "sweetalert2";
 import "../css/layout.css";
 import "../css/Barang.css";
@@ -46,12 +47,14 @@ export default function StockOpname() {
   const [loadingSearch, setLoadingSearch] = useState(false);
   const [lockedBarangIds, setLockedBarangIds] = useState([]);
   const [selectedOpnameIds, setSelectedOpnameIds] = useState([]);
-  const [selectedUnits, setSelectedUnits] = useState([]);
   const [distribusiModalOpen, setDistribusiModalOpen] = useState(false);
 
   // Filters
   const [statusFilter, setStatusFilter] = useState("all");
   const [unitFilter, setUnitFilter] = useState("all");
+  const [periodeFilter, setPeriodeFilter] = useState("all");
+  const [periodeOptions, setPeriodeOptions] = useState([]);
+  const [exporting, setExporting] = useState(false);
 
   // Unit options
   const [unitOptions, setUnitOptions] = useState([]);
@@ -270,10 +273,17 @@ export default function StockOpname() {
   }, [role]);
 
   // Load Laporan Stock Opname
-  const loadOpnames = async () => {
+  const loadOpnames = async (overridePeriode = periodeFilter) => {
     setLoading(true);
     try {
-      const res = await fetch(`${API_BASE}/stock-opname`, {
+      const params = new URLSearchParams();
+      if (overridePeriode && overridePeriode !== "all") {
+        params.append("periode_id", overridePeriode);
+      }
+      const queryStr = params.toString();
+      const url = `${API_BASE}/stock-opname${queryStr ? `?${queryStr}` : ""}`;
+
+      const res = await fetch(url, {
         headers: {
           "Authorization": `Bearer ${token}`,
           "Accept": "application/json",
@@ -296,9 +306,96 @@ export default function StockOpname() {
     }
   };
 
+  const loadPeriodeOptions = async () => {
+    try {
+      const res = await fetch(`${API_BASE}/periode`, {
+        headers: {
+          "Authorization": `Bearer ${token}`,
+          "Accept": "application/json",
+        },
+      });
+      const json = await res.json();
+      if (json.success && Array.isArray(json.data)) {
+        setPeriodeOptions(json.data);
+      }
+    } catch (err) {
+      console.error("Gagal memuat daftar periode:", err);
+    }
+  };
+
   useEffect(() => {
-    loadOpnames();
+    loadPeriodeOptions();
   }, []);
+
+  useEffect(() => {
+    loadOpnames(periodeFilter);
+  }, [periodeFilter]);
+
+  // Download / Export Excel Stock Opname sesuai filter aktif (Periode, Unit, Status)
+  const handleExportExcel = async (unitOverride = null) => {
+    try {
+      setExporting(true);
+      const params = new URLSearchParams();
+      const targetUnit = unitOverride || unitFilter;
+      if (targetUnit && targetUnit !== "all") {
+        params.append("unit_id", targetUnit);
+      }
+      if (statusFilter && statusFilter !== "all") {
+        params.append("status", statusFilter);
+      }
+      if (periodeFilter && periodeFilter !== "all") {
+        params.append("periode_id", periodeFilter);
+      }
+
+      const queryStr = params.toString();
+      const res = await fetch(`${API_BASE}/stock-opname/export${queryStr ? `?${queryStr}` : ""}`, {
+        method: "GET",
+        headers: {
+          "Authorization": `Bearer ${token}`,
+          "Accept": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        },
+      });
+
+      if (!res.ok) {
+        const errText = await res.text();
+        let errMsg = "Gagal mengunduh laporan Stock Opname.";
+        try {
+          const parsed = JSON.parse(errText);
+          if (parsed?.message) errMsg = parsed.message;
+        } catch {
+          // ignore non-JSON
+        }
+        throw new Error(errMsg);
+      }
+
+      const blob = await res.blob();
+      const disposition = res.headers.get("Content-Disposition") || "";
+      const filenameMatch = disposition.match(/filename\*?=(?:UTF-8'')?["']?([^"';]+)["']?/i);
+      const fallbackName = targetUnit && targetUnit !== "all"
+        ? `Laporan_Stock_Opname_${targetUnit.replace(/[^a-zA-Z0-9_-]/g, "_")}.xlsx`
+        : "Laporan_Stock_Opname_Semua_Unit.xlsx";
+      const fileName = filenameMatch ? decodeURIComponent(filenameMatch[1]) : fallbackName;
+
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.setAttribute("download", fileName);
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (err) {
+      console.error("Error export stock opname:", err);
+      Swal.fire({
+        icon: "error",
+        title: "Gagal Export",
+        text: err.message || "Terjadi kesalahan saat mengunduh laporan Stock Opname.",
+        confirmButtonColor: "#ef4444",
+      });
+    } finally {
+      setExporting(false);
+    }
+  };
 
   const loadUnitOptions = async () => {
     try {
@@ -756,43 +853,115 @@ export default function StockOpname() {
     }
   };
 
-  // Superadmin approves a report (which updates inventory stock)
-  const handleApprove = async (id) => {
+  const escapeHtml = (str) =>
+    String(str ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+
+  // Superadmin approves or rejects all "verified" items in a unit collectively
+  const handleUnitDecision = async (unitName, targetStatus, verifiedCount, pendingCount = 0) => {
+    const isApprove = targetStatus === "approved";
+    const safeUnit = escapeHtml(unitName);
+
     const result = await Swal.fire({
-      title: "Setujui Laporan?",
-      text: "Tindakan ini akan memperbarui stok barang di inventaris secara otomatis.",
-      icon: "question",
+      title: isApprove
+        ? `Approve Laporan Unit ${safeUnit}?`
+        : `Tolak Laporan Unit ${safeUnit}?`,
+      html: `
+        <div style="text-align: left; font-size: 13.5px; color: #334155; line-height: 1.55;">
+          <p style="margin: 0 0 10px 0;">
+            ${
+              isApprove
+                ? `Anda akan menyetujui seluruh <strong>${verifiedCount} barang</strong> berstatus <strong>Diverifikasi Admin</strong> pada unit <strong>${safeUnit}</strong>.`
+                : `Anda akan menolak seluruh <strong>${verifiedCount} barang</strong> berstatus <strong>Diverifikasi Admin</strong> pada unit <strong>${safeUnit}</strong>.`
+            }
+          </p>
+          ${
+            isApprove
+              ? `<div style="background: #f0fdf4; border: 1px solid #bbf7d0; color: #166534; padding: 10px 12px; border-radius: 8px; font-size: 12.5px; margin-bottom: 12px;">
+                  Stok master barang inventaris akan disesuaikan secara otomatis sesuai hasil verifikasi Admin.
+                 </div>`
+              : `<div style="background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; padding: 10px 12px; border-radius: 8px; font-size: 12.5px; margin-bottom: 12px;">
+                  Seluruh item terverifikasi pada unit ini akan ditandai sebagai <strong>Ditolak</strong> dan tidak mengubah stok master.
+                 </div>`
+          }
+          ${
+            pendingCount > 0
+              ? `<div style="background: #fffbeb; border: 1px solid #fde68a; color: #92400e; padding: 8px 12px; border-radius: 8px; font-size: 12px; margin-bottom: 12px;">
+                  Catatan: Masih terdapat <strong>${pendingCount} barang</strong> berstatus <strong>Pending</strong> yang belum diverifikasi Admin (tidak akan ikut diproses).
+                 </div>`
+              : ""
+          }
+          <label for="swal-unit-notes" style="display: block; font-size: 12px; font-weight: 700; color: #475569; margin-bottom: 6px;">
+            ${isApprove ? "Catatan Persetujuan (Opsional)" : "Alasan Penolakan *"}
+          </label>
+          <textarea
+            id="swal-unit-notes"
+            rows="3"
+            placeholder="${
+              isApprove
+                ? "Tambahkan catatan persetujuan jika diperlukan..."
+                : "Tuliskan alasan penolakan laporan stock opname unit..."
+            }"
+            style="width: 100%; box-sizing: border-box; padding: 10px 12px; border-radius: 8px; border: 1px solid #cbd5e1; font-size: 13px; font-family: inherit; resize: vertical;"
+          ></textarea>
+        </div>
+      `,
+      icon: isApprove ? "question" : "warning",
       showCancelButton: true,
-      confirmButtonColor: "#16a34a",
+      confirmButtonColor: isApprove ? "#005826" : "#dc2626",
       cancelButtonColor: "#64748b",
-      confirmButtonText: "Ya, Setujui",
+      confirmButtonText: isApprove ? "Ya, Approve Laporan Unit" : "Ya, Tolak Laporan Unit",
       cancelButtonText: "Batal",
+      preConfirm: () => {
+        const notesEl = document.getElementById("swal-unit-notes");
+        const notesVal = notesEl ? notesEl.value.trim() : "";
+        if (!isApprove && !notesVal) {
+          Swal.showValidationMessage("Mohon masukkan alasan penolakan laporan unit.");
+          return false;
+        }
+        return notesVal;
+      },
     });
+
     if (!result.isConfirmed) return;
 
     try {
       setLoading(true);
-      const res = await fetch(`${API_BASE}/stock-opname/${id}/approve`, {
-        method: "PATCH",
+      const res = await fetch(`${API_BASE}/stock-opname/approve-unit`, {
+        method: "POST",
         headers: {
+          "Content-Type": "application/json",
           "Authorization": `Bearer ${token}`,
           "Accept": "application/json",
         },
+        body: JSON.stringify({
+          unit_id: unitName,
+          unit: unitName,
+          status: targetStatus,
+          notes: result.value || null,
+        }),
       });
       const data = await res.json();
-      if (data.success) {
+      if (res.ok && data.success) {
+        if (statusFilter === "verified" || statusFilter === "rejected") {
+          setStatusFilter("all");
+        }
+        await loadOpnames();
         Swal.fire({
           icon: "success",
-          title: "Laporan Disetujui!",
-          text: "Laporan disetujui dan stok inventaris telah diperbarui.",
-          confirmButtonColor: "#16a34a",
+          title: isApprove ? "Laporan Unit Disetujui!" : "Laporan Unit Ditolak",
+          text: data.message,
+          confirmButtonColor: isApprove ? "#005826" : "#dc2626",
         });
-        loadOpnames();
       } else {
         Swal.fire({
           icon: "error",
           title: "Gagal",
-          text: data.message || "Gagal menyetujui laporan.",
+          text: data.message || "Gagal memproses persetujuan unit.",
           confirmButtonColor: "#ef4444",
         });
       }
@@ -801,60 +970,7 @@ export default function StockOpname() {
       Swal.fire({
         icon: "error",
         title: "Kesalahan Server",
-        text: "Terjadi kesalahan pada server.",
-        confirmButtonColor: "#ef4444",
-      });
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  // Admin/Superadmin rejects a report
-  const handleReject = async (id) => {
-    const result = await Swal.fire({
-      title: "Tolak Laporan?",
-      text: "Apakah Anda yakin ingin menolak laporan stock opname ini?",
-      icon: "warning",
-      showCancelButton: true,
-      confirmButtonColor: "#dc2626",
-      cancelButtonColor: "#64748b",
-      confirmButtonText: "Ya, Tolak",
-      cancelButtonText: "Batal",
-    });
-    if (!result.isConfirmed) return;
-
-    try {
-      setLoading(true);
-      const res = await fetch(`${API_BASE}/stock-opname/${id}/reject`, {
-        method: "PATCH",
-        headers: {
-          "Authorization": `Bearer ${token}`,
-          "Accept": "application/json",
-        },
-      });
-      const data = await res.json();
-      if (data.success) {
-        Swal.fire({
-          icon: "success",
-          title: "Laporan Ditolak",
-          text: "Laporan stock opname telah ditolak.",
-          confirmButtonColor: "#10b981",
-        });
-        loadOpnames();
-      } else {
-        Swal.fire({
-          icon: "error",
-          title: "Gagal",
-          text: data.message || "Gagal menolak laporan.",
-          confirmButtonColor: "#ef4444",
-        });
-      }
-    } catch (err) {
-      console.error(err);
-      Swal.fire({
-        icon: "error",
-        title: "Kesalahan Server",
-        text: "Terjadi kesalahan pada server.",
+        text: "Terjadi kesalahan saat menghubungi server.",
         confirmButtonColor: "#ef4444",
       });
     } finally {
@@ -971,89 +1087,6 @@ export default function StockOpname() {
           icon: "success",
           title: "Berhasil Dihapus",
           text: data.message || `${selectedOpnameIds.length} laporan berhasil dihapus.`,
-          confirmButtonColor: "#10b981",
-        });
-      } else {
-        Swal.fire({
-          icon: "error",
-          title: "Gagal",
-          text: data.message || "Gagal menghapus laporan.",
-          confirmButtonColor: "#ef4444",
-        });
-      }
-    } catch (err) {
-      console.error(err);
-      Swal.fire({
-        icon: "error",
-        title: "Kesalahan Server",
-        text: "Terjadi kesalahan pada server.",
-        confirmButtonColor: "#ef4444",
-      });
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  // Unit Summary Bulk Delete (Superadmin only)
-  const toggleSelectAllUnits = (summaryList) => {
-    if (selectedUnits.length >= summaryList.length && summaryList.length > 0) {
-      setSelectedUnits([]);
-    } else {
-      setSelectedUnits(summaryList.map((u) => u.unit));
-    }
-  };
-
-  const toggleSelectUnit = (unitName) => {
-    setSelectedUnits((prev) =>
-      prev.includes(unitName) ? prev.filter((u) => u !== unitName) : [...prev, unitName]
-    );
-  };
-
-  const handleBulkDeleteUnits = async () => {
-    if (selectedUnits.length === 0) return;
-
-    const opnameIdsToDelete = filteredOpnames
-      .filter((o) => selectedUnits.includes(o.unit || o.user?.unit || "Unit Lainnya"))
-      .map((o) => o.id);
-
-    if (opnameIdsToDelete.length === 0) {
-      Swal.fire("Info", "Tidak ada laporan yang dapat dihapus pada unit terpilih.", "info");
-      return;
-    }
-
-    const result = await Swal.fire({
-      title: `Hapus ${selectedUnits.length} Unit Terpilih?`,
-      text: `Tindakan ini akan menghapus total ${opnameIdsToDelete.length} laporan stock opname dari ${selectedUnits.length} unit terpilih.`,
-      icon: "warning",
-      showCancelButton: true,
-      confirmButtonColor: "#dc2626",
-      cancelButtonColor: "#64748b",
-      confirmButtonText: `Ya, Hapus (${opnameIdsToDelete.length} Laporan)`,
-      cancelButtonText: "Batal",
-    });
-
-    if (!result.isConfirmed) return;
-
-    try {
-      setLoading(true);
-      const res = await fetch(`${API_BASE}/stock-opname/bulk-delete`, {
-        method: "DELETE",
-        headers: {
-          "Content-Type": "application/json",
-          "Authorization": `Bearer ${token}`,
-          "Accept": "application/json",
-        },
-        body: JSON.stringify({ ids: opnameIdsToDelete }),
-      });
-
-      const data = await res.json();
-      if (res.ok && data.success) {
-        setSelectedUnits([]);
-        loadOpnames();
-        Swal.fire({
-          icon: "success",
-          title: "Berhasil Dihapus",
-          text: data.message || `Laporan stock opname unit terpilih berhasil dihapus.`,
           confirmButtonColor: "#10b981",
         });
       } else {
@@ -1240,9 +1273,6 @@ export default function StockOpname() {
             </button>
             <div>
               <div className="topbar-title">Stock Opname Barang</div>
-              <div className="topbar-sub">
-                Sistem pencatatan dan penyesuaian stok fisik ATK
-              </div>
             </div>
           </div>
           <div className="topbar-right" style={{ display: "flex", alignItems: "center", gap: 10 }}>
@@ -1258,7 +1288,6 @@ export default function StockOpname() {
         <section className="main-content">
           {!isStockOpnameOpen && role === "user" ? (
             <div className="card" style={{ textAlign: "center", padding: "50px 20px" }}>
-              <div style={{ fontSize: "54px", marginBottom: "16px" }}>🔒</div>
               <h3 style={{ fontSize: "22px", fontWeight: "700", color: "#111827", marginBottom: "8px" }}>
                 Periode Stock Opname Belum Dibuka
               </h3>
@@ -1291,14 +1320,35 @@ export default function StockOpname() {
                 >
                   <div>
                     <h3 style={{ margin: 0, fontSize: 18 }}>Daftar Stock Opname per Unit</h3>
-                    <p style={{ margin: "4px 0 0 0", color: "#6b7280", fontSize: 14 }}>
-                      Pilih unit untuk melihat detail laporan pencocokan stok fisik dengan sistem.
-                    </p>
                   </div>
+
+                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+                    <button
+                      type="button"
+                      onClick={() => handleExportExcel(null)}
+                      disabled={exporting || loading}
+                      style={{
+                        padding: "9px 16px",
+                        fontSize: "13px",
+                        fontWeight: 700,
+                        borderRadius: "8px",
+                        border: "none",
+                        cursor: exporting || loading ? "not-allowed" : "pointer",
+                        background: exporting ? "#94a3b8" : "#2563eb",
+                        color: "#ffffff",
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: "7px",
+                        boxShadow: "0 2px 6px rgba(37, 99, 235, 0.25)",
+                      }}
+                    >
+                      <FaDownload size={13} />
+                      {exporting ? "Mengunduh..." : "Download Laporan"}
+                    </button>
 
                   {/* Action Buttons for User */}
                   {role === "user" && (
-                    <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+                    <>
                       <button
                         onClick={handleDownloadTemplateCSV}
                         disabled={importLoading}
@@ -1377,10 +1427,11 @@ export default function StockOpname() {
                           gap: "6px"
                         }}
                       >
-                        📦 Form Pengambilan Barang
+                        Form Pengambilan Barang
                       </button>
-                    </div>
+                    </>
                   )}
+                  </div>
 
                   {role === "user" && satuanOptions.length > 0 && (
                     <div style={{
@@ -1486,26 +1537,33 @@ export default function StockOpname() {
                       </button>
                     )}
 
-                    {role === "superadmin" && selectedUnits.length > 0 && (
-                      <button
-                        type="button"
-                        onClick={handleBulkDeleteUnits}
-                        style={{
-                          background: "#dc2626",
-                          color: "#ffffff",
-                          padding: "8px 14px",
-                          borderRadius: "8px",
-                          fontSize: "13px",
-                          fontWeight: 700,
-                          cursor: "pointer",
-                          border: "none",
-                          whiteSpace: "nowrap",
-                          boxShadow: "0 2px 6px rgba(220, 38, 38, 0.25)"
-                        }}
-                      >
-                        Hapus Terpilih ({selectedUnits.length})
-                      </button>
-                    )}
+                    <label style={{ fontSize: 13, fontWeight: 700, color: "#374151", whiteSpace: "nowrap", marginLeft: 8 }}>
+                      Filter Periode:
+                    </label>
+                    <select
+                      value={periodeFilter}
+                      onChange={(e) => setPeriodeFilter(e.target.value)}
+                      style={{
+                        padding: "8px 14px",
+                        borderRadius: "8px",
+                        border: "1px solid #cbd5e1",
+                        background: "#ffffff",
+                        color: "#1e293b",
+                        fontWeight: 600,
+                        fontSize: "13px",
+                        cursor: "pointer",
+                        outline: "none",
+                        minWidth: "200px",
+                        boxShadow: "0 1px 2px rgba(0, 0, 0, 0.05)"
+                      }}
+                    >
+                      <option value="all">Semua Periode</option>
+                      {periodeOptions.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {(p.jenis_periode || "Periode")} ({p.tahun_akademik})
+                        </option>
+                      ))}
+                    </select>
                   </div>
                 </div>
 
@@ -1518,28 +1576,18 @@ export default function StockOpname() {
                 )}
 
                 {!loading && unitSummaryList.length > 0 && (
-                  <div style={{ overflowX: "auto" }}>
-                    <table style={{ width: "100%", borderCollapse: "collapse", textAlign: "left" }}>
+                  <div className="table-wrapper" style={{ overflowX: "auto", marginTop: 8 }}>
+                    <table className="so-table" style={{ width: "100%", borderCollapse: "collapse", textAlign: "left" }}>
                       <thead>
                         <tr style={{ borderBottom: "2px solid #e5e7eb", background: "#f9fafb" }}>
-                          <th style={{ padding: "12px 16px" }}>No</th>
-                          <th style={{ padding: "12px 16px" }}>Nama Unit</th>
-                          <th style={{ padding: "12px 16px" }}>Pemohon</th>
-                          <th style={{ padding: "12px 16px", textAlign: "center" }}>Total Barang</th>
-                          <th style={{ padding: "12px 16px", textAlign: "center" }}>Pending</th>
-                          <th style={{ padding: "12px 16px", textAlign: "center" }}>Diverifikasi Admin</th>
-                          <th style={{ padding: "12px 16px", textAlign: "center" }}>Disetujui Superadmin</th>
-                          <th style={{ padding: "12px 16px", textAlign: "center" }}>Aksi</th>
-                          {role === "superadmin" && (
-                            <th style={{ padding: "12px 16px", textAlign: "center", width: "40px" }}>
-                              <input
-                                type="checkbox"
-                                style={{ cursor: "pointer", width: 16, height: 16 }}
-                                onChange={() => toggleSelectAllUnits(unitSummaryList)}
-                                checked={unitSummaryList.length > 0 && selectedUnits.length >= unitSummaryList.length}
-                              />
-                            </th>
-                          )}
+                          <th style={{ padding: "12px 10px", width: 40 }}>No</th>
+                          <th style={{ padding: "12px 10px" }}>Nama Unit</th>
+                          <th style={{ padding: "12px 10px" }}>Pemohon</th>
+                          <th style={{ padding: "12px 8px", textAlign: "center" }}>Total Barang</th>
+                          <th style={{ padding: "12px 8px", textAlign: "center" }}>Pending</th>
+                          <th style={{ padding: "12px 8px", textAlign: "center" }}>Diverifikasi Admin</th>
+                          <th style={{ padding: "12px 8px", textAlign: "center" }}>Disetujui Superadmin</th>
+                          <th style={{ padding: "12px 10px", textAlign: "center", width: 120 }}>Aksi</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -1551,69 +1599,57 @@ export default function StockOpname() {
                             onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = "")}
                             onClick={() => setActiveUnitView(u.unit)}
                           >
-                            <td style={{ padding: "14px 16px", fontWeight: 600, color: "#64748b" }}>{idx + 1}</td>
-                            <td style={{ padding: "14px 16px" }}>
-                              <span style={{ fontWeight: 700, color: "#0f172a", fontSize: "14px" }}>
+                            <td style={{ padding: "12px 10px", fontWeight: 600, color: "#64748b" }}>{idx + 1}</td>
+                            <td style={{ padding: "12px 10px" }}>
+                              <span style={{ fontWeight: 700, color: "#0f172a", fontSize: "13.5px" }}>
                                 {u.unit}
                               </span>
                             </td>
-                            <td style={{ padding: "14px 16px" }}>
-                              <span style={{ fontWeight: 600, color: "#334155", fontSize: "14px" }}>
+                            <td style={{ padding: "12px 10px" }}>
+                              <span style={{ fontWeight: 600, color: "#334155", fontSize: "13.5px" }}>
                                 {u.userNames}
                               </span>
                             </td>
-                            <td style={{ padding: "14px 16px", textAlign: "center" }}>
-                              <span style={{ background: "#e0f2fe", color: "#0369a1", padding: "4px 10px", borderRadius: "12px", fontWeight: 600, fontSize: "12px" }}>
+                            <td style={{ padding: "12px 8px", textAlign: "center" }}>
+                              <span style={{ background: "#e0f2fe", color: "#0369a1", padding: "4px 10px", borderRadius: "12px", fontWeight: 600, fontSize: "12px", whiteSpace: "nowrap" }}>
                                 {u.totalItems} Barang
                               </span>
                             </td>
-                            <td style={{ padding: "14px 16px", textAlign: "center" }}>
+                            <td style={{ padding: "12px 8px", textAlign: "center" }}>
                               <span style={{ background: "#fef3c7", color: "#b45309", padding: "4px 10px", borderRadius: "12px", fontWeight: 600, fontSize: "12px" }}>
                                 {u.pendingCount}
                               </span>
                             </td>
-                            <td style={{ padding: "14px 16px", textAlign: "center" }}>
+                            <td style={{ padding: "12px 8px", textAlign: "center" }}>
                               <span style={{ background: "#dbeafe", color: "#1d4ed8", padding: "4px 10px", borderRadius: "12px", fontWeight: 600, fontSize: "12px" }}>
                                 {u.verifiedCount}
                               </span>
                             </td>
-                            <td style={{ padding: "14px 16px", textAlign: "center" }}>
+                            <td style={{ padding: "12px 8px", textAlign: "center" }}>
                               <span style={{ background: "#d1fae5", color: "#047857", padding: "4px 10px", borderRadius: "12px", fontWeight: 600, fontSize: "12px" }}>
                                 {u.approvedCount}
                               </span>
                             </td>
-                            <td style={{ padding: "14px 16px", textAlign: "center" }}>
+                            <td style={{ padding: "12px 10px", textAlign: "center" }}>
                               <button
                                 type="button"
                                 onClick={(e) => { e.stopPropagation(); setActiveUnitView(u.unit); }}
                                 style={{
                                   background: "#005826",
                                   color: "#ffffff",
-                                  padding: "8px 16px",
+                                  padding: "7px 14px",
                                   borderRadius: "8px",
                                   fontSize: "12px",
                                   fontWeight: 600,
                                   cursor: "pointer",
                                   border: "none",
-                                  boxShadow: "0 2px 6px rgba(2, 132, 199, 0.25)"
+                                  whiteSpace: "nowrap",
+                                  boxShadow: "0 2px 6px rgba(0, 88, 38, 0.2)"
                                 }}
                               >
                                 Lihat Detail
                               </button>
                             </td>
-                            {role === "superadmin" && (
-                              <td
-                                style={{ padding: "14px 16px", textAlign: "center" }}
-                                onClick={(e) => e.stopPropagation()}
-                              >
-                                <input
-                                  type="checkbox"
-                                  checked={selectedUnits.includes(u.unit)}
-                                  onChange={() => toggleSelectUnit(u.unit)}
-                                  style={{ width: 16, height: 16, cursor: "pointer" }}
-                                />
-                              </td>
-                            )}
                           </tr>
                         ))}
                       </tbody>
@@ -1625,9 +1661,38 @@ export default function StockOpname() {
 
             {/* ========== VIEW 2: DETAIL STOCK OPNAME PER UNIT ========== */}
             {activeUnitView && (() => {
+              const allUnitItems = opnames.filter(
+                (o) => (o.unit || o.user?.unit || "Unit Lainnya") === activeUnitView
+              );
               const unitOpnames = filteredOpnames.filter(
                 (o) => (o.unit || o.user?.unit || "Unit Lainnya") === activeUnitView
               );
+
+              const unitPendingCount = allUnitItems.filter((o) => o.status === "pending").length;
+              const unitVerifiedCount = allUnitItems.filter((o) => o.status === "verified").length;
+              const unitApprovedCount = allUnitItems.filter((o) => o.status === "approved").length;
+              const unitRejectedCount = allUnitItems.filter((o) => o.status === "rejected").length;
+
+              const approvedItems = allUnitItems
+                .filter((o) => o.status === "approved")
+                .sort((a, b) => new Date(b.approved_at || b.updated_at) - new Date(a.approved_at || a.updated_at));
+              const latestApproved = approvedItems[0] || null;
+              const latestApproverName =
+                latestApproved && typeof latestApproved.approved_by === "object"
+                  ? latestApproved.approved_by?.name
+                  : latestApproved?.approvedBy?.name || "Superadmin";
+              const latestApprovedTime =
+                latestApproved?.approved_at || latestApproved?.updated_at
+                  ? new Date(latestApproved.approved_at || latestApproved.updated_at).toLocaleString("id-ID", {
+                      day: "numeric",
+                      month: "long",
+                      year: "numeric",
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    }) + " WIB"
+                  : null;
+
+              const latestRejected = allUnitItems.find((o) => o.status === "rejected" && o.keterangan);
 
               return (
                 <>
@@ -1654,12 +1719,35 @@ export default function StockOpname() {
                     <div style={{ flex: 1 }}>
                       <div style={{ fontSize: "18px", fontWeight: 700, color: "#0f172a" }}>{activeUnitView}</div>
                       <div style={{ fontSize: "12px", color: "#64748b" }}>
-                        Detail laporan stock opname ({unitOpnames.length} barang)
+                        {unitOpnames.length} barang
                       </div>
                     </div>
 
-                    {role === "user" && (
-                      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+                    <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+                      <button
+                        type="button"
+                        onClick={() => handleExportExcel(activeUnitView)}
+                        disabled={exporting || loading}
+                        style={{
+                          padding: "8px 16px",
+                          fontSize: "13px",
+                          fontWeight: 700,
+                          borderRadius: "8px",
+                          border: "none",
+                          cursor: exporting || loading ? "not-allowed" : "pointer",
+                          background: exporting ? "#94a3b8" : "#2563eb",
+                          color: "#ffffff",
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: "7px",
+                          boxShadow: "0 2px 6px rgba(37, 99, 235, 0.25)",
+                        }}
+                      >
+                        <FaDownload size={13} />
+                        {exporting ? "Mengunduh..." : "Download Laporan"}
+                      </button>
+
+                      {role === "user" && (
                         <button
                           type="button"
                           onClick={openCreate}
@@ -1678,8 +1766,8 @@ export default function StockOpname() {
                         >
                           Buat Laporan Manual
                         </button>
-                      </div>
-                    )}
+                      )}
+                    </div>
                   </div>
 
                   {/* Filter Tabs inside detail view */}
@@ -1722,19 +1810,21 @@ export default function StockOpname() {
                       Tidak ada laporan stock opname untuk unit ini pada filter {statusFilter}.
                     </div>
                   ) : (
-                    <div style={{ overflowX: "auto" }}>
-                      <table style={{ width: "100%", borderCollapse: "collapse", textAlign: "left" }}>
+                    <div className="table-wrapper so-detail-scroll" style={{ marginTop: 8 }}>
+                      <table className="so-table" style={{ width: "100%", borderCollapse: "collapse", textAlign: "left" }}>
                         <thead>
                           <tr style={{ borderBottom: "2px solid #e5e7eb", background: "#f9fafb" }}>
-                            <th style={{ padding: "12px 16px" }}>Tanggal</th>
-                            <th style={{ padding: "12px 16px" }}>Pemohon</th>
-                            <th style={{ padding: "12px 16px" }}>Nama Barang</th>
-                            <th style={{ padding: "12px 16px", textAlign: "center" }}>Satuan</th>
-                            <th style={{ padding: "12px 16px", textAlign: "center" }}>Jumlah Barang</th>
-                            <th style={{ padding: "12px 16px", textAlign: "center" }}>Hasil Verifikasi</th>
-                            {role !== "user" && <th style={{ padding: "12px 16px", textAlign: "center" }}>Selisih</th>}
-                            <th style={{ padding: "12px 16px" }}>Status</th>
-                            <th style={{ padding: "12px 16px", textAlign: "right" }}>Aksi</th>
+                            <th style={{ padding: "12px 10px" }}>Tanggal</th>
+                            <th style={{ padding: "12px 10px" }}>Pemohon</th>
+                            <th style={{ padding: "12px 10px" }}>Nama Barang</th>
+                            <th style={{ padding: "12px 8px", textAlign: "center" }}>Satuan</th>
+                            <th style={{ padding: "12px 8px", textAlign: "center" }}>Jumlah Barang</th>
+                            <th style={{ padding: "12px 8px", textAlign: "center" }}>Hasil Verifikasi</th>
+                            {role !== "user" && <th style={{ padding: "12px 8px", textAlign: "center" }}>Selisih</th>}
+                            <th style={{ padding: "12px 10px" }}>Status</th>
+                            {role !== "superadmin" && (
+                              <th style={{ padding: "12px 10px", textAlign: "right" }}>Aksi</th>
+                            )}
                           </tr>
                         </thead>
                         <tbody>
@@ -1750,97 +1840,51 @@ export default function StockOpname() {
 
                             return (
                               <tr key={o.id} style={{ borderBottom: "1px solid #f3f4f6" }}>
-                                <td style={{ padding: "14px 16px", fontSize: 14 }}>{date}</td>
-                                <td style={{ padding: "14px 16px", fontSize: 14 }}>
+                                <td style={{ padding: "12px 10px", fontSize: 13.5, whiteSpace: "nowrap" }}>{date}</td>
+                                <td style={{ padding: "12px 10px", fontSize: 13.5 }}>
                                   <div><b>{o.user?.name}</b></div>
-                                  <div style={{ fontSize: 12, color: "#6b7280" }}>{o.user?.fakultas || "Fakultas Yarsi"}</div>
+                                  <div style={{ fontSize: 11.5, color: "#6b7280" }}>{o.user?.fakultas || "Fakultas Yarsi"}</div>
                                 </td>
-                                 <td style={{ padding: "14px 16px", fontSize: 14 }}>
+                                 <td style={{ padding: "12px 10px", fontSize: 13.5 }}>
                                    <div><b>{o.barang?.nama || "Barang Terhapus"}</b></div>
-                                   <div style={{ fontSize: 12, color: "#9ca3af" }}>Kode: {o.barang?.kode}</div>
+                                   <div style={{ fontSize: 11.5, color: "#9ca3af" }}>Kode: {o.barang?.kode}</div>
                                  </td>
-                                 <td style={{ padding: "14px 16px", textAlign: "center", fontSize: 14, color: "#4b5563" }}>
+                                 <td style={{ padding: "12px 8px", textAlign: "center", fontSize: 13.5, color: "#4b5563" }}>
                                    {o.satuan || o.barang?.satuan || "-"}
                                  </td>
-                                 <td style={{ padding: "14px 16px", textAlign: "center", fontSize: 14 }}>
+                                 <td style={{ padding: "12px 8px", textAlign: "center", fontSize: 13.5 }}>
                                    {o.stok_fisik}
                                  </td>
-                                <td style={{ padding: "14px 16px", textAlign: "center", fontSize: 14 }}>
+                                <td style={{ padding: "12px 8px", textAlign: "center", fontSize: 13.5 }}>
                                   {o.hasil_verifikasi !== null && o.hasil_verifikasi !== undefined ? o.hasil_verifikasi : "-"}
                                 </td>
                                 {role !== "user" && (
                                   <td
                                     style={{
-                                      padding: "14px 16px",
+                                      padding: "12px 8px",
                                       textAlign: "center",
                                       fontWeight: 700,
                                       color: selisihColor,
-                                      fontSize: 14,
+                                      fontSize: 13.5,
                                     }}
                                   >
                                     {selisihLabel}
                                   </td>
                                 )}
-                                <td style={{ padding: "14px 16px" }}>{getStatusPill(o.status)}</td>
-                                <td style={{ padding: "14px 16px", textAlign: "right" }}>
-                                  {/* User actions */}
-                                  {role === "user" && o.status === "pending" && (
-                                    <button
-                                      onClick={() => handleDelete(o.id)}
-                                      style={{
-                                        padding: "6px 10px",
-                                        fontSize: 12,
-                                        borderRadius: 8,
-                                        border: "1px solid #dc2626",
-                                        background: "transparent",
-                                        color: "#dc2626",
-                                        fontWeight: 600,
-                                        cursor: "pointer",
-                                      }}
-                                    >
-                                      Hapus
-                                    </button>
+                                <td style={{ padding: "12px 10px" }}>
+                                  <div>{getStatusPill(o.status)}</div>
+                                  {o.status === "rejected" && o.keterangan && (
+                                    <div style={{ fontSize: 11.5, color: "#b91c1c", marginTop: 4, maxWidth: 220 }}>
+                                      Alasan: {o.keterangan}
+                                    </div>
                                   )}
-
-                                  {/* Admin & Superadmin Verifikasi action ONLY (no quick approve/reject) */}
-                                  {(role === "admin" || role === "superadmin") && o.status === "pending" && (
-                                    <button
-                                      onClick={() => openVerifyModal(o)}
-                                      style={{
-                                        padding: "6px 14px",
-                                        fontSize: 12,
-                                        borderRadius: 8,
-                                        border: "none",
-                                        background: "#2563eb",
-                                        color: "white",
-                                        fontWeight: 600,
-                                        cursor: "pointer",
-                                      }}
-                                    >
-                                      Verifikasi
-                                    </button>
-                                  )}
-
-                                  {/* Superadmin Approve/Reject for verified items */}
-                                  {role === "superadmin" && o.status === "verified" && (
-                                    <div style={{ display: "flex", gap: 6, justifyContent: "flex-end" }}>
+                                </td>
+                                {role !== "superadmin" && (
+                                  <td style={{ padding: "12px 10px", textAlign: "right" }}>
+                                    {/* User actions */}
+                                    {role === "user" && o.status === "pending" && (
                                       <button
-                                        onClick={() => handleApprove(o.id)}
-                                        style={{
-                                          padding: "6px 10px",
-                                          fontSize: 12,
-                                          borderRadius: 8,
-                                          border: "none",
-                                          background: "#16a34a",
-                                          color: "white",
-                                          fontWeight: 600,
-                                          cursor: "pointer",
-                                        }}
-                                      >
-                                        Approve
-                                      </button>
-                                      <button
-                                        onClick={() => handleReject(o.id)}
+                                        onClick={() => handleDelete(o.id)}
                                         style={{
                                           padding: "6px 10px",
                                           fontSize: 12,
@@ -1852,20 +1896,213 @@ export default function StockOpname() {
                                           cursor: "pointer",
                                         }}
                                       >
-                                        Tolak
+                                        Hapus
                                       </button>
-                                    </div>
-                                  )}
+                                    )}
 
-                                  {o.status !== "pending" && (role !== "superadmin" || o.status !== "verified") && (
-                                    <span style={{ fontSize: 12, color: "#9ca3af" }}>Selesai</span>
-                                  )}
-                                </td>
+                                    {/* Admin Verifikasi action */}
+                                    {role === "admin" && o.status === "pending" && (
+                                      <button
+                                        onClick={() => openVerifyModal(o)}
+                                        style={{
+                                          padding: "6px 14px",
+                                          fontSize: 12,
+                                          borderRadius: 8,
+                                          border: "none",
+                                          background: "#2563eb",
+                                          color: "white",
+                                          fontWeight: 600,
+                                          cursor: "pointer",
+                                        }}
+                                      >
+                                        Verifikasi
+                                      </button>
+                                    )}
+
+                                    {o.status !== "pending" && (
+                                      <span style={{ fontSize: 12, color: "#9ca3af" }}>Selesai</span>
+                                    )}
+                                  </td>
+                                )}
                               </tr>
                             );
                           })}
                         </tbody>
                       </table>
+                    </div>
+                  )}
+
+                  {/* SUPERADMIN UNIT-LEVEL APPROVAL PANEL (FOOTER / BOTTOM SECTION) */}
+                  {role === "superadmin" && allUnitItems.length > 0 && (
+                    <div
+                      style={{
+                        marginTop: 20,
+                        padding: "14px 18px",
+                        borderRadius: 12,
+                        border: "1px solid #e2e8f0",
+                        background: "#f8fafc",
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: 10,
+                      }}
+                    >
+                      {/* Badge informasi jika sudah Disetujui Superadmin dan tidak ada yang menunggu approval */}
+                      {unitVerifiedCount === 0 && unitApprovedCount > 0 && (
+                        <div
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "space-between",
+                            flexWrap: "wrap",
+                            gap: 12,
+                            padding: "10px 14px",
+                            borderRadius: 10,
+                            background: "#f0fdf4",
+                            border: "1px solid #bbf7d0",
+                            color: "#166534",
+                          }}
+                        >
+                          <div>
+                            <div style={{ fontWeight: 700, fontSize: 13.5 }}>
+                              Disetujui Superadmin ({unitApprovedCount} barang)
+                            </div>
+                            <div style={{ fontSize: 12.5, color: "#15803d", marginTop: 2 }}>
+                              {latestApproverName}
+                              {latestApprovedTime ? ` • ${latestApprovedTime}` : ""}
+                            </div>
+                          </div>
+                          <span
+                            style={{
+                              padding: "5px 12px",
+                              borderRadius: 999,
+                              background: "#dcfce7",
+                              color: "#15803d",
+                              fontWeight: 700,
+                              fontSize: 12,
+                              border: "1px solid #86efac",
+                            }}
+                          >
+                            Disetujui Superadmin
+                          </span>
+                        </div>
+                      )}
+
+                      {/* Badge informasi jika ditolak seluruhnya */}
+                      {unitVerifiedCount === 0 && unitApprovedCount === 0 && unitPendingCount === 0 && unitRejectedCount > 0 && (
+                        <div
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "space-between",
+                            flexWrap: "wrap",
+                            gap: 12,
+                            padding: "10px 14px",
+                            borderRadius: 10,
+                            background: "#fef2f2",
+                            border: "1px solid #fecaca",
+                            color: "#991b1b",
+                          }}
+                        >
+                          <div>
+                            <div style={{ fontWeight: 700, fontSize: 13.5 }}>
+                              Ditolak ({unitRejectedCount} barang)
+                            </div>
+                            {latestRejected?.keterangan && (
+                              <div style={{ fontSize: 12.5, color: "#b91c1c", marginTop: 2 }}>
+                                Catatan: {latestRejected.keterangan}
+                              </div>
+                            )}
+                          </div>
+                          <span
+                            style={{
+                              padding: "5px 12px",
+                              borderRadius: 999,
+                              background: "#fee2e2",
+                              color: "#b91c1c",
+                              fontWeight: 700,
+                              fontSize: 12,
+                              border: "1px solid #fca5a5",
+                            }}
+                          >
+                            Ditolak
+                          </span>
+                        </div>
+                      )}
+
+                      {/* Panel aksi kolektif saat ada item "Diverifikasi Admin" atau masih ada "Pending" */}
+                      {(unitVerifiedCount > 0 || unitPendingCount > 0) && (
+                        <div
+                          style={{
+                            display: "flex",
+                            justifyContent: "space-between",
+                            alignItems: "center",
+                            flexWrap: "wrap",
+                            gap: 12,
+                          }}
+                        >
+                          <div style={{ fontSize: 13.5, fontWeight: 600, color: unitVerifiedCount > 0 ? "#0f172a" : "#b45309" }}>
+                            {unitVerifiedCount > 0
+                              ? `${unitVerifiedCount} barang siap diproses${unitPendingCount > 0 ? ` (${unitPendingCount} Pending)` : ""}`
+                              : `Menunggu verifikasi Admin (${unitPendingCount} Pending)`}
+                          </div>
+
+                          <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+                            <button
+                              type="button"
+                              disabled={loading || unitVerifiedCount === 0}
+                              onClick={() => handleUnitDecision(activeUnitView, "rejected", unitVerifiedCount, unitPendingCount)}
+                              style={{
+                                padding: "10px 18px",
+                                minHeight: 42,
+                                borderRadius: 10,
+                                border: unitVerifiedCount > 0 ? "1.5px solid #dc2626" : "1.5px solid #cbd5e1",
+                                background: "#ffffff",
+                                color: unitVerifiedCount > 0 ? "#dc2626" : "#94a3b8",
+                                fontSize: 13.5,
+                                fontWeight: 700,
+                                cursor: loading || unitVerifiedCount === 0 ? "not-allowed" : "pointer",
+                                opacity: unitVerifiedCount > 0 ? 1 : 0.7,
+                                transition: "all 0.2s ease",
+                              }}
+                              onMouseEnter={(e) => {
+                                if (!loading && unitVerifiedCount > 0) e.currentTarget.style.background = "#fef2f2";
+                              }}
+                              onMouseLeave={(e) => {
+                                e.currentTarget.style.background = "#ffffff";
+                              }}
+                            >
+                              Tolak
+                            </button>
+
+                            <button
+                              type="button"
+                              disabled={loading || unitVerifiedCount === 0}
+                              onClick={() => handleUnitDecision(activeUnitView, "approved", unitVerifiedCount, unitPendingCount)}
+                              style={{
+                                padding: "10px 20px",
+                                minHeight: 42,
+                                borderRadius: 10,
+                                border: "none",
+                                background: unitVerifiedCount > 0 ? "#005826" : "#cbd5e1",
+                                color: unitVerifiedCount > 0 ? "#ffffff" : "#64748b",
+                                fontSize: 13.5,
+                                fontWeight: 700,
+                                cursor: loading || unitVerifiedCount === 0 ? "not-allowed" : "pointer",
+                                boxShadow: unitVerifiedCount > 0 ? "0 4px 12px rgba(0, 88, 38, 0.22)" : "none",
+                                transition: "all 0.2s ease",
+                              }}
+                              onMouseEnter={(e) => {
+                                if (!loading && unitVerifiedCount > 0) e.currentTarget.style.background = "#16a34a";
+                              }}
+                              onMouseLeave={(e) => {
+                                if (!loading && unitVerifiedCount > 0) e.currentTarget.style.background = "#005826";
+                              }}
+                            >
+                              Approve Unit
+                            </button>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   )}
                 </>
@@ -2125,7 +2362,7 @@ export default function StockOpname() {
 
               {formError && (
                 <div style={{ color: "#ef4444", marginTop: 10, fontSize: 14 }}>
-                  <b>⚠️ {formError}</b>
+                  <b>{formError}</b>
                 </div>
               )}
 
@@ -2253,7 +2490,7 @@ export default function StockOpname() {
               {/* Keterangan / Alasan */}
               {verifyFormError && (
                 <div style={{ color: "#ef4444", marginTop: 10, fontSize: 14 }}>
-                  <b>⚠️ {verifyFormError}</b>
+                  <b>{verifyFormError}</b>
                 </div>
               )}
 
@@ -2480,7 +2717,7 @@ export default function StockOpname() {
                       gap: 6,
                     }}
                   >
-                    {importLoading ? "⏳ Mengirim..." : `✅ Kirim ${importPreviewData.length} Laporan`}
+                    {importLoading ? "Mengirim..." : `Kirim ${importPreviewData.length} Laporan`}
                   </button>
                 </div>
               </div>

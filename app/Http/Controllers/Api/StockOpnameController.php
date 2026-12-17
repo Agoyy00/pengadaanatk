@@ -2,21 +2,74 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Exports\StockOpnameExport;
 use App\Http\Controllers\Controller;
 use App\Models\StockOpname;
 use App\Models\Barang;
 use App\Models\BarangAuditLog;
+use App\Models\Option;
 use App\Models\Periode;
 use App\Models\Pengajuan;
 use App\Models\PengajuanItem;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Maatwebsite\Excel\Facades\Excel;
 use Carbon\Carbon;
 
 class StockOpnameController extends Controller
 {
-    public function index(Request $request)
+    /**
+     * Normalisasi unit_id / nama unit ke string nama unit.
+     */
+    protected function resolveUnitName($rawUnit): string
+    {
+        $unitName = trim((string) $rawUnit);
+
+        if ($unitName !== '' && is_numeric($rawUnit)) {
+            $option = Option::where('type', 'unit')->find((int) $rawUnit);
+            if ($option) {
+                $unitName = trim((string) $option->value);
+            }
+        }
+
+        return $unitName;
+    }
+
+    /**
+     * Terapkan filter unit pada query StockOpname.
+     */
+    protected function applyUnitScope($query, string $unitName)
+    {
+        if ($unitName === 'Unit Lainnya') {
+            return $query->where(function ($q) {
+                $q->where(function ($sub) {
+                    $sub->whereNull('unit')->orWhere('unit', '');
+                })->where(function ($sub) {
+                    $sub->whereDoesntHave('user')
+                        ->orWhereHas('user', function ($uq) {
+                            $uq->whereNull('unit')->orWhere('unit', '');
+                        });
+                });
+            });
+        }
+
+        return $query->where(function ($q) use ($unitName) {
+            $q->where('unit', $unitName)
+              ->orWhere(function ($sub) use ($unitName) {
+                  $sub->where(function ($uEmpty) {
+                      $uEmpty->whereNull('unit')->orWhere('unit', '');
+                  })->whereHas('user', function ($uq) use ($unitName) {
+                      $uq->where('unit', $unitName);
+                  });
+              });
+        });
+    }
+
+    /**
+     * Bangun query terfilter bersama untuk index() dan export().
+     */
+    protected function buildFilteredQuery(Request $request)
     {
         $user = $request->user();
         $query = StockOpname::with(['barang.satuans', 'user', 'approvedBy']);
@@ -26,9 +79,24 @@ class StockOpnameController extends Controller
             $query->where('user_id', $user->id);
         }
 
-        // Filter per unit jika ada parameter unit
-        if ($request->has('unit') && !empty($request->unit) && $request->unit !== 'all') {
-            $query->where('unit', $request->unit);
+        // Filter Unit (mendukung unit_id maupun unit)
+        $rawUnit = $request->input('unit_id', $request->input('unit'));
+        if (!empty($rawUnit) && $rawUnit !== 'all') {
+            $unitName = $this->resolveUnitName($rawUnit);
+            if ($unitName !== '') {
+                $this->applyUnitScope($query, $unitName);
+            }
+        }
+
+        // Filter Periode
+        if ($request->filled('periode_id') && $request->periode_id !== 'all') {
+            $periode = Periode::find($request->periode_id);
+            if ($periode && $periode->mulai && $periode->selesai) {
+                $query->whereBetween('created_at', [
+                    Carbon::parse($periode->mulai)->startOfDay(),
+                    Carbon::parse($periode->selesai)->endOfDay(),
+                ]);
+            }
         }
 
         // Search Keyword
@@ -54,21 +122,65 @@ class StockOpnameController extends Controller
             $query->where('status', $request->status);
         }
 
-        // Filter Unit
-        if ($request->filled('unit') && $request->unit !== 'all') {
-            $query->where('unit', $request->unit);
-        }
-
         // Filter Tanggal
         if ($request->filled('start_date') && $request->filled('end_date')) {
             $query->whereBetween('created_at', [$request->start_date . ' 00:00:00', $request->end_date . ' 23:59:59']);
         }
-        $data = $query->orderBy('created_at', 'desc')->get();
+
+        return $query->orderBy('created_at', 'desc');
+    }
+
+    public function index(Request $request)
+    {
+        $data = $this->buildFilteredQuery($request)->get();
 
         return response()->json([
             'success' => true,
             'data' => $data
         ]);
+    }
+
+    /**
+     * GET /api/stock-opname/export
+     * Unduh laporan Stock Opname (.xlsx) sesuai filter aktif (unit_id, status, periode_id).
+     */
+    public function export(Request $request)
+    {
+        $records = $this->buildFilteredQuery($request)->get();
+
+        $rawUnit = $request->input('unit_id', $request->input('unit'));
+        $unitLabel = (!empty($rawUnit) && $rawUnit !== 'all')
+            ? $this->resolveUnitName($rawUnit)
+            : 'Semua Unit';
+
+        $statusParam = $request->input('status', 'all');
+        $statusLabel = ($statusParam && $statusParam !== 'all')
+            ? match (strtolower($statusParam)) {
+                'pending'  => 'Pending',
+                'verified' => 'Diverifikasi Admin',
+                'approved' => 'Disetujui Superadmin',
+                'rejected' => 'Ditolak',
+                default    => ucfirst($statusParam),
+            }
+            : 'Semua Status';
+
+        $periodeLabel = 'Semua Periode';
+        if ($request->filled('periode_id') && $request->periode_id !== 'all') {
+            $periode = Periode::find($request->periode_id);
+            if ($periode) {
+                $periodeLabel = trim(($periode->jenis_periode ?: 'Periode') . " ({$periode->tahun_akademik})");
+            }
+        }
+
+        $filterSummary = "{$unitLabel} | {$statusLabel} | {$periodeLabel}";
+        $timestamp = date('Ymd_His');
+        $sanitizedUnit = $unitLabel !== 'Semua Unit'
+            ? '_' . preg_replace('/[^a-zA-Z0-9_-]/', '_', $unitLabel)
+            : '_Semua_Unit';
+
+        $filename = "Laporan_Stock_Opname{$sanitizedUnit}_{$timestamp}.xlsx";
+
+        return Excel::download(new StockOpnameExport($records, $filterSummary), $filename);
     }
 
     public function draftPengajuan(Request $request)
@@ -623,6 +735,147 @@ class StockOpnameController extends Controller
             'success' => true,
             'message' => "{$updatedCount} laporan stock opname berhasil diproses ({$action}).",
             'count'   => $updatedCount
+        ]);
+    }
+
+    /**
+     * POST /api/stock-opname/approve-unit
+     * Superadmin approval atau penolakan kolektif seluruh item berstatus "verified" dalam satu unit.
+     */
+    public function approveUnit(Request $request)
+    {
+        $user = $request->user();
+        if (!$user || !$user->isSuperAdmin()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Hanya Superadmin yang dapat menyetujui atau menolak laporan stock opname unit.',
+            ], 403);
+        }
+
+        $validated = $request->validate([
+            'unit_id'    => 'required_without:unit',
+            'unit'       => 'required_without:unit_id|nullable|string|max:255',
+            'periode_id' => 'nullable|integer|exists:periodes,id',
+            'status'     => 'required|string|in:approved,rejected',
+            'notes'      => 'nullable|string|max:1000',
+        ]);
+
+        $rawUnit = $request->input('unit') ?? $request->input('unit_id');
+        $unitName = $this->resolveUnitName($rawUnit);
+
+        if ($unitName === '') {
+            return response()->json([
+                'success' => false,
+                'message' => 'Parameter unit / unit_id wajib diisi.',
+            ], 422);
+        }
+
+        $status = $validated['status'];
+        $notes = isset($validated['notes']) ? trim($validated['notes']) : null;
+        $updatedCount = 0;
+        $processedIds = [];
+        $now = now();
+
+        $emptyResult = DB::transaction(function () use ($unitName, $validated, $status, $notes, $user, $request, $now, &$updatedCount, &$processedIds) {
+            $query = StockOpname::where('status', 'verified');
+            $this->applyUnitScope($query, $unitName);
+
+            if (!empty($validated['periode_id'])) {
+                $periode = Periode::find($validated['periode_id']);
+                if ($periode && $periode->mulai && $periode->selesai) {
+                    $query->whereBetween('created_at', [
+                        Carbon::parse($periode->mulai)->startOfDay(),
+                        Carbon::parse($periode->selesai)->endOfDay(),
+                    ]);
+                }
+            }
+
+            $opnames = $query->lockForUpdate()->get();
+            if ($opnames->isEmpty()) {
+                return true;
+            }
+
+            foreach ($opnames as $so) {
+                if ($status === 'approved') {
+                    $updateData = [
+                        'status'      => 'approved',
+                        'approved_by' => $user->id,
+                        'approved_at' => $now,
+                    ];
+                    if (!empty($notes)) {
+                        $updateData['keterangan'] = $notes;
+                    }
+                    $so->update($updateData);
+
+                    $barang = Barang::lockForUpdate()->find($so->barang_id);
+                    if ($barang) {
+                        $oldData = $barang->toArray();
+                        $newStok = $so->hasil_verifikasi !== null ? (int) $so->hasil_verifikasi : (int) $so->stok_fisik;
+                        $barang->update([
+                            'stok' => $newStok,
+                        ]);
+
+                        BarangAuditLog::create([
+                            'barang_id' => $barang->id,
+                            'user_id'   => $user->id,
+                            'action'    => 'update',
+                            'old_data'  => json_encode($oldData),
+                            'new_data'  => json_encode($barang->toArray()),
+                        ]);
+                    }
+                } else {
+                    $updateData = [
+                        'status' => 'rejected',
+                    ];
+                    if (!empty($notes)) {
+                        $updateData['keterangan'] = $notes;
+                    }
+                    $so->update($updateData);
+                }
+
+                $processedIds[] = $so->id;
+                $updatedCount++;
+            }
+
+            DB::table('admin_activity_logs')->insert([
+                'user_id'     => $user->id,
+                'action'      => 'stock_opname_approve_unit_' . $status,
+                'description' => $status === 'approved'
+                    ? "Superadmin menyetujui {$updatedCount} laporan stock opname unit {$unitName}"
+                    : "Superadmin menolak {$updatedCount} laporan stock opname unit {$unitName}",
+                'details'     => json_encode([
+                    'unit'   => $unitName,
+                    'status' => $status,
+                    'count'  => $updatedCount,
+                    'notes'  => $notes ?: null,
+                    'ids'    => $processedIds,
+                ]),
+                'ip_address'  => $request->ip(),
+                'created_at'  => $now,
+                'updated_at'  => $now,
+            ]);
+
+            return false;
+        });
+
+        if ($emptyResult) {
+            return response()->json([
+                'success' => false,
+                'message' => "Tidak ada item berstatus Diverifikasi Admin pada unit \"{$unitName}\" yang siap diproses.",
+            ], 422);
+        }
+
+        return response()->json([
+            'success'          => true,
+            'message'          => $status === 'approved'
+                ? "Laporan stock opname unit {$unitName} ({$updatedCount} barang) berhasil disetujui dan stok inventaris diperbarui."
+                : "Laporan stock opname unit {$unitName} ({$updatedCount} barang) telah ditolak.",
+            'unit'             => $unitName,
+            'status'           => $status,
+            'count'            => $updatedCount,
+            'notes'            => $notes ?: null,
+            'approved_by_name' => $status === 'approved' ? $user->name : null,
+            'approved_at'      => $status === 'approved' ? $now->toIso8601String() : null,
         ]);
     }
 }

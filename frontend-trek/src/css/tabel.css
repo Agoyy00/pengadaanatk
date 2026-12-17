@@ -99,6 +99,25 @@ table td li:last-child {
     }
 }
 
+@media (min-width: 1025px) {
+    table.so-table {
+        min-width: 100%;
+    }
+}
+
+.so-detail-scroll {
+    max-height: 495px;
+    overflow-y: auto;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+}
+
+.so-detail-scroll thead th {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+}
+
 @media (max-width: 640px) {
     .table-wrapper {
         overflow-x: auto !important;
